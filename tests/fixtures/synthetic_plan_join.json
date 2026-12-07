@@ -1,0 +1,55 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Hash Join",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Join Type": "Inner",
+      "Startup Cost": 2500.0,
+      "Total Cost": 21000.75,
+      "Plan Rows": 3200,
+      "Plan Width": 24,
+      "Inner Unique": true,
+      "Hash Cond": "(lineitem.l_orderkey = orders.o_orderkey)",
+      "Plans": [
+        {
+          "Node Type": "Seq Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Relation Name": "lineitem",
+          "Alias": "lineitem",
+          "Startup Cost": 0.0,
+          "Total Cost": 15900.0,
+          "Plan Rows": 600572,
+          "Plan Width": 16
+        },
+        {
+          "Node Type": "Hash",
+          "Parent Relationship": "Inner",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 2400.0,
+          "Total Cost": 2400.0,
+          "Plan Rows": 8000,
+          "Plan Width": 12,
+          "Plans": [
+            {
+              "Node Type": "Seq Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Relation Name": "orders",
+              "Alias": "orders",
+              "Startup Cost": 0.0,
+              "Total Cost": 2400.0,
+              "Plan Rows": 8000,
+              "Plan Width": 12,
+              "Filter": "(o_orderdate < $1)"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

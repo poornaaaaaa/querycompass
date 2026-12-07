@@ -1,0 +1,47 @@
+[
+  {
+    "queryid": 1001,
+    "query": "select sum(l_extendedprice * l_discount) as revenue from lineitem where l_shipdate >= $1 and l_shipdate < $2 and l_discount between $3 and $4 and l_quantity < $5",
+    "calls": 1,
+    "total_exec_time_ms": 85.5,
+    "rows_returned": 1,
+    "shared_blks_hit": 7000,
+    "shared_blks_read": 0
+  },
+  {
+    "queryid": 1002,
+    "query": "select l_orderkey, o_orderdate\nfrom orders, lineitem\nwhere l_orderkey = o_orderkey and o_orderdate < $1",
+    "calls": 1,
+    "total_exec_time_ms": 120.25,
+    "rows_returned": 10,
+    "shared_blks_hit": 9000,
+    "shared_blks_read": 12
+  },
+  {
+    "queryid": 1003,
+    "query": "CREATE TABLE scratch (a int)",
+    "calls": 1,
+    "total_exec_time_ms": 1.5,
+    "rows_returned": 0,
+    "shared_blks_hit": 0,
+    "shared_blks_read": 0
+  },
+  {
+    "queryid": 1004,
+    "query": "SELECT queryid, calls FROM pg_stat_statements",
+    "calls": 3,
+    "total_exec_time_ms": 0.9,
+    "rows_returned": 30,
+    "shared_blks_hit": 12,
+    "shared_blks_read": 0
+  },
+  {
+    "queryid": 1005,
+    "query": "select count(*) from lineitem",
+    "calls": 2,
+    "total_exec_time_ms": 60.0,
+    "rows_returned": 2,
+    "shared_blks_hit": 14000,
+    "shared_blks_read": 0
+  }
+]
