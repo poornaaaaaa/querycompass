@@ -1,0 +1,56 @@
+# QueryCompass evaluation protocol (DRAFT, recommended options adopted, not yet frozen)
+
+Status: draft. All open choices below were settled by taking the recommended option, marked **DECIDED**; the rejected option is kept in brackets so the reasoning stays visible. The page is frozen after one more review and then changes only through a dated note at the bottom. Nothing here contains results; numbers come only from saved runs.
+
+## 1. Environment
+- PostgreSQL 17 in Docker (`postgres:17` image plus HypoPG). Exact version: [FILL] (copy from `SELECT version()` into `docs/environment.md` once the server runs).
+- Extensions: `pg_stat_statements`, `hypopg`. Same container image for every run.
+- Data scale: TPC-H SF 0.1 for development, SF 1 for final runs. All headline numbers use SF 1 only.
+- Fixed server settings for all runs (recorded in `docs/environment.md`): `shared_buffers`, `work_mem`, `random_page_cost`, `max_parallel_workers_per_gather`.
+- **DECIDED: parallel query is off** (`max_parallel_workers_per_gather = 0`): less timing noise and simpler plans. [Rejected: leave the default, which is more realistic but noisier.] Reported as a limitation.
+
+## 2. Workloads
+- **W1: TPC-H.** The 22 queries turned into parametrised templates, a few hundred queries in total, generated from a seed.
+- **W2: synthetic skewed and correlated workload**, built to hurt the optimizer's independence assumption (skewed value frequencies, correlated columns), also generated from a seed.
+- **DECIDED: W2 has its own schema and tables**, so the two workloads share no tables. [Rejected: reuse the TPC-H tables with skew added.] A cross-workload test is only honest if the test workload is a different database, not the training data under another name. Cost: more generator work in Week 2.
+
+## 3. Label definition
+One experiment is one (query, candidate index) pair. The index is built for real, never simulated.
+- **Primary target:** speedup = median latency without the index ÷ median latency with the index. Above 1 helps, below 1 hurts. The model may predict log(speedup).
+- **Secondary target:** shared buffer hits plus reads (`shared_blks_hit + shared_blks_read` from `EXPLAIN (ANALYZE, BUFFERS)`) with and without the index. It is far less noisy than time.
+- Both targets and the raw timings are stored per experiment.
+
+## 4. Timing method
+- Warm cache: run the query once and discard it, then take the timed runs.
+- One query at a time on an otherwise idle machine; the same query text and parameters with and without the index.
+- Run `ANALYZE` after each index build, and check that the plan with the index really uses it (store the plan JSON).
+- Statement timeout: [FILL] seconds. A timeout is stored as a failed experiment, not dropped silently.
+- **DECIDED: 5 timed repeats** at SF 0.1, so more experiments fit before the Day-12 deadline. 11 repeats are used only to re-check the final candidates at SF 1 (about twice the label time, steadier median).
+- Timing is taken from `EXPLAIN (ANALYZE)` execution time, with the buffer counts from the same run. **Open check:** compare against plain client-side timing on a few queries to confirm the overhead is small.
+
+## 5. Baselines
+1. **HypoPG what-if:** create the hypothetical index, read the planner's estimated total cost with and without it, and rank candidates by estimated cost reduction.
+2. **Column-frequency heuristic:** rank candidates by how often their columns appear in WHERE, JOIN and ORDER BY clauses across the workload. No cost model.
+3. **Learned model:** LightGBM predicting the primary target from plan and catalog-statistics features (see `docs/explain_notes.md`).
+4. **Learned model + verifier:** the model's recommendation after clone verification and confidence gating (Week 4).
+
+## 6. Metrics
+- **Spearman rank correlation** between predicted and measured benefit, computed per query over its candidates, then averaged.
+- **Precision@k:** of the k candidates ranked highest, the share that really have measured speedup above the threshold. **DECIDED: k = 3**, because the selector will pick few indexes per workload. k = 5 is reported in an appendix.
+- **End-to-end workload latency** with the selected index set under a storage budget, compared with no extra indexes. **DECIDED: storage budget is 10% of the database size**, because it forces real trade-offs. 25% is run as a sensitivity check.
+- **Regression rate:** the share of recommended indexes, and of affected queries, that get slower than the threshold. **DECIDED: regression threshold is slower by more than 10%**, since 5% is inside the timing noise of a laptop. The measured noise level is written here once known: [FILL].
+- **Write overhead:** time of a fixed batch of INSERT, UPDATE and DELETE statements on the indexed tables with and without the recommended set, plus the extra index size in MB.
+
+## 7. Cross-workload split
+- Train on W1 and test on W2, and train on W2 and test on W1. **Both directions are reported;** neither is hidden.
+- Headline results use only these two cross-workload splits. In-workload results (random split inside one workload) go in an appendix and are labelled as not the headline.
+- No query, candidate or label from the test workload is used for training, feature scaling or hyper-parameter choice. Hyper-parameters are tuned by cross-validation inside the training workload only.
+
+## 8. Seeds and reproducibility
+- One master seed, **42**, for workload generation, candidate sampling, model training and any shuffling. Every experiment record stores the seed it used.
+- LightGBM runs with fixed `seed`, `deterministic=True` and a fixed thread count.
+- Uncertainty (ensemble or quantile) uses seeds 42 to 46. [FILL] if the final choice differs.
+- Any number in a report must be re-creatable from a seed, a commit and the stored experiment rows.
+
+## 9. Known limits (to repeat in the report)
+Single node, B-tree indexes only, read-heavy analytical queries, advisory recommendations only, timing noise from a laptop with Docker, and results that say nothing about other hardware or data. QueryCompass is not claimed as new; Ding 2019, Shi 2022 and RIB 2026 already exist.
