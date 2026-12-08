@@ -287,6 +287,21 @@ def test_whatif_does_not_change_the_search_path_or_the_real_indexes(conn, loaded
     )
 
 
+def test_planner_session_turns_parallel_off_and_restores_everything(conn, loaded):
+    before = {
+        name: conn.execute(f"SHOW {name}").fetchone()[0]
+        for name in ("search_path", "max_parallel_workers_per_gather")
+    }
+    with whatif.planner_session(conn, "synth"):
+        assert conn.execute("SHOW max_parallel_workers_per_gather").fetchone()[0] == "0"
+        assert (
+            conn.execute("SHOW search_path").fetchone()[0].replace('"', "")
+            == "synth, public"
+        )
+    after = {name: conn.execute(f"SHOW {name}").fetchone()[0] for name in before}
+    assert after == before
+
+
 def test_missing_extension_gives_a_clear_error(conn):
     conn.execute("DROP EXTENSION IF EXISTS hypopg")
     with pytest.raises(whatif.HypoPGMissing, match="CREATE EXTENSION hypopg"):

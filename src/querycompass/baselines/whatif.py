@@ -77,20 +77,28 @@ def reset_hypothetical(conn: psycopg.Connection) -> None:
 
 
 @contextmanager
-def search_path(conn: psycopg.Connection, schema: str) -> Generator[None]:
-    """Plan unqualified table names in the workload's schema; hypopg lives in public.
+def planner_session(conn: psycopg.Connection, schema: str) -> Generator[None]:
+    """Plan the way the labels are measured: workload schema first, parallel query off.
 
-    The old value is put back on the way out, because SET LOCAL would otherwise last until the
-    end of the whole transaction.
+    Unqualified table names are planned in the workload's schema (hypopg itself lives in public,
+    so public stays on the path). max_parallel_workers_per_gather = 0 is the protocol's decision
+    (docs/evaluation_protocol.md section 1); without it the planner makes Gather plans whose row
+    estimates are per worker and whose costs do not match the measured, non-parallel runs.
+    The old values are put back on the way out, because the settings are local to the transaction
+    and would otherwise last until it ends.
     """
-    previous = conn.execute("SELECT current_setting('search_path')").fetchone()
-    assert previous is not None
+    previous = {
+        name: conn.execute("SELECT current_setting(%s)", (name,)).fetchone()[0]  # type: ignore[index]
+        for name in ("search_path", "max_parallel_workers_per_gather")
+    }
     wanted = sql.SQL("{}, public").format(sql.Identifier(schema)).as_string(conn)
     conn.execute("SELECT set_config('search_path', %s, true)", (wanted,))
+    conn.execute("SELECT set_config('max_parallel_workers_per_gather', '0', true)")
     try:
         yield
     finally:
-        conn.execute("SELECT set_config('search_path', %s, true)", (previous[0],))
+        for name, value in previous.items():
+            conn.execute("SELECT set_config(%s, %s, true)", (name, value))
 
 
 def estimate_query(
@@ -98,7 +106,7 @@ def estimate_query(
 ) -> dict[int, tuple[float, list]]:
     """{candidate_id: (benefit, hypothetical plan)} for one query.
 
-    Call inside search_path(). A failure for one candidate is counted and skipped.
+    Call inside planner_session(). A failure for one candidate is counted and skipped.
     """
     reset_hypothetical(conn)
     base_plan = collector.explain_json(conn, query.text)
@@ -135,7 +143,7 @@ def run_whatif(conn: psycopg.Connection, workload: WorkloadInfo) -> BaselineResu
         "SELECT extversion FROM pg_extension WHERE extname = 'hypopg'"
     ).fetchone()
     try:
-        with search_path(conn, workload.schema):
+        with planner_session(conn, workload.schema):
             for query in workload.queries:
                 try:
                     with conn.transaction():
