@@ -1,0 +1,125 @@
+{
+  "name": "q12_like",
+  "note": "IN list becomes ANY in the plan; column-to-column comparisons in one table are ignored",
+  "pg_schema": "public",
+  "sql": "SELECT l_shipmode, sum(CASE WHEN o_orderpriority = '1-URGENT' OR o_orderpriority = '2-HIGH' THEN 1 ELSE 0 END) AS high_line_count FROM orders, lineitem WHERE o_orderkey = l_orderkey AND l_shipmode IN ('MAIL', 'SHIP') AND l_commitdate < l_receiptdate AND l_shipdate < l_commitdate AND l_receiptdate >= DATE '1994-01-01' AND l_receiptdate < DATE '1994-01-01' + INTERVAL '1 year' GROUP BY l_shipmode ORDER BY l_shipmode",
+  "plan": [
+    {
+      "Plan": {
+        "Node Type": "Sort",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 100.0,
+        "Plan Rows": 100,
+        "Plan Width": 32,
+        "Sort Key": [
+          "lineitem.l_shipmode"
+        ],
+        "Parent Relationship": "Outer",
+        "Plans": [
+          {
+            "Node Type": "Aggregate",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.0,
+            "Total Cost": 100.0,
+            "Plan Rows": 100,
+            "Plan Width": 32,
+            "Strategy": "Hashed",
+            "Partial Mode": "Simple",
+            "Group Key": [
+              "lineitem.l_shipmode"
+            ],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Hash Join",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 0.0,
+                "Total Cost": 100.0,
+                "Plan Rows": 100,
+                "Plan Width": 32,
+                "Join Type": "Inner",
+                "Hash Cond": "(orders.o_orderkey = lineitem.l_orderkey)",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.0,
+                    "Total Cost": 100.0,
+                    "Plan Rows": 100,
+                    "Plan Width": 32,
+                    "Parent Relationship": "Outer",
+                    "Relation Name": "lineitem",
+                    "Alias": "lineitem",
+                    "Filter": "((lineitem.l_commitdate < lineitem.l_receiptdate) AND (lineitem.l_shipdate < lineitem.l_commitdate) AND (lineitem.l_shipmode = ANY ('{MAIL,SHIP}'::bpchar[])) AND (lineitem.l_receiptdate >= '1994-01-01'::date) AND (lineitem.l_receiptdate < '1995-01-01 00:00:00'::timestamp without time zone))"
+                  },
+                  {
+                    "Node Type": "Hash",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.0,
+                    "Total Cost": 100.0,
+                    "Plan Rows": 100,
+                    "Plan Width": 32,
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 0.0,
+                        "Total Cost": 100.0,
+                        "Plan Rows": 100,
+                        "Plan Width": 32,
+                        "Parent Relationship": "Outer",
+                        "Relation Name": "orders",
+                        "Alias": "orders"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "expected": [
+    [
+      "orders",
+      "o_orderkey",
+      "join"
+    ],
+    [
+      "lineitem",
+      "l_orderkey",
+      "join"
+    ],
+    [
+      "lineitem",
+      "l_shipmode",
+      "eq"
+    ],
+    [
+      "lineitem",
+      "l_receiptdate",
+      "range"
+    ],
+    [
+      "lineitem",
+      "l_shipmode",
+      "group"
+    ],
+    [
+      "lineitem",
+      "l_shipmode",
+      "order"
+    ]
+  ]
+}

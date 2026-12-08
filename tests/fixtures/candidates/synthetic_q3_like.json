@@ -1,0 +1,204 @@
+{
+  "name": "q3_like",
+  "note": "three-table comma join, group by, order by (alias skipped), qualified column names in the plan",
+  "pg_schema": "public",
+  "sql": "SELECT l_orderkey, sum(l_extendedprice * (1 - l_discount)) AS revenue, o_orderdate, o_shippriority FROM customer, orders, lineitem WHERE c_mktsegment = 'BUILDING' AND c_custkey = o_custkey AND l_orderkey = o_orderkey AND o_orderdate < DATE '1995-03-15' AND l_shipdate > DATE '1995-03-15' GROUP BY l_orderkey, o_orderdate, o_shippriority ORDER BY revenue DESC, o_orderdate LIMIT 10",
+  "plan": [
+    {
+      "Plan": {
+        "Node Type": "Limit",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 100.0,
+        "Plan Rows": 100,
+        "Plan Width": 32,
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.0,
+            "Total Cost": 100.0,
+            "Plan Rows": 100,
+            "Plan Width": 32,
+            "Sort Key": [
+              "(sum((lineitem.l_extendedprice * ('1'::numeric - lineitem.l_discount)))) DESC",
+              "orders.o_orderdate"
+            ],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Aggregate",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 0.0,
+                "Total Cost": 100.0,
+                "Plan Rows": 100,
+                "Plan Width": 32,
+                "Strategy": "Hashed",
+                "Partial Mode": "Simple",
+                "Group Key": [
+                  "lineitem.l_orderkey",
+                  "orders.o_orderdate",
+                  "orders.o_shippriority"
+                ],
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Hash Join",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.0,
+                    "Total Cost": 100.0,
+                    "Plan Rows": 100,
+                    "Plan Width": 32,
+                    "Join Type": "Inner",
+                    "Hash Cond": "(lineitem.l_orderkey = orders.o_orderkey)",
+                    "Parent Relationship": "Outer",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 0.0,
+                        "Total Cost": 100.0,
+                        "Plan Rows": 100,
+                        "Plan Width": 32,
+                        "Parent Relationship": "Outer",
+                        "Relation Name": "lineitem",
+                        "Alias": "lineitem",
+                        "Filter": "(lineitem.l_shipdate > '1995-03-15'::date)"
+                      },
+                      {
+                        "Node Type": "Hash",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 0.0,
+                        "Total Cost": 100.0,
+                        "Plan Rows": 100,
+                        "Plan Width": 32,
+                        "Parent Relationship": "Inner",
+                        "Plans": [
+                          {
+                            "Node Type": "Hash Join",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 0.0,
+                            "Total Cost": 100.0,
+                            "Plan Rows": 100,
+                            "Plan Width": 32,
+                            "Join Type": "Inner",
+                            "Hash Cond": "(orders.o_custkey = customer.c_custkey)",
+                            "Parent Relationship": "Outer",
+                            "Plans": [
+                              {
+                                "Node Type": "Seq Scan",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Startup Cost": 0.0,
+                                "Total Cost": 100.0,
+                                "Plan Rows": 100,
+                                "Plan Width": 32,
+                                "Parent Relationship": "Outer",
+                                "Relation Name": "orders",
+                                "Alias": "orders",
+                                "Filter": "(orders.o_orderdate < '1995-03-15'::date)"
+                              },
+                              {
+                                "Node Type": "Hash",
+                                "Parallel Aware": false,
+                                "Async Capable": false,
+                                "Startup Cost": 0.0,
+                                "Total Cost": 100.0,
+                                "Plan Rows": 100,
+                                "Plan Width": 32,
+                                "Parent Relationship": "Inner",
+                                "Plans": [
+                                  {
+                                    "Node Type": "Seq Scan",
+                                    "Parallel Aware": false,
+                                    "Async Capable": false,
+                                    "Startup Cost": 0.0,
+                                    "Total Cost": 100.0,
+                                    "Plan Rows": 100,
+                                    "Plan Width": 32,
+                                    "Parent Relationship": "Outer",
+                                    "Relation Name": "customer",
+                                    "Alias": "customer",
+                                    "Filter": "(customer.c_mktsegment = 'BUILDING'::bpchar)"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "expected": [
+    [
+      "customer",
+      "c_mktsegment",
+      "eq"
+    ],
+    [
+      "customer",
+      "c_custkey",
+      "join"
+    ],
+    [
+      "orders",
+      "o_custkey",
+      "join"
+    ],
+    [
+      "lineitem",
+      "l_orderkey",
+      "join"
+    ],
+    [
+      "orders",
+      "o_orderkey",
+      "join"
+    ],
+    [
+      "orders",
+      "o_orderdate",
+      "range"
+    ],
+    [
+      "lineitem",
+      "l_shipdate",
+      "range"
+    ],
+    [
+      "lineitem",
+      "l_orderkey",
+      "group"
+    ],
+    [
+      "orders",
+      "o_orderdate",
+      "group"
+    ],
+    [
+      "orders",
+      "o_shippriority",
+      "group"
+    ],
+    [
+      "orders",
+      "o_orderdate",
+      "order"
+    ]
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "name": "customer_orders_join",
+  "note": "two-table join, equality and range filters, ORDER BY an alias (skipped)",
+  "pg_schema": "public",
+  "sql": "SELECT c_name, sum(o_totalprice) AS total FROM customer, orders WHERE c_custkey = o_custkey AND c_nationkey = 7 AND o_orderdate >= DATE '1994-03-01' AND o_orderdate < DATE '1994-03-01' + INTERVAL '6 months' GROUP BY c_name ORDER BY total DESC LIMIT 20",
+  "plan": [
+    {
+      "Plan": {
+        "Node Type": "Limit",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 100.0,
+        "Plan Rows": 100,
+        "Plan Width": 32,
+        "Plans": [
+          {
+            "Node Type": "Sort",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.0,
+            "Total Cost": 100.0,
+            "Plan Rows": 100,
+            "Plan Width": 32,
+            "Sort Key": [
+              "(sum(orders.o_totalprice)) DESC"
+            ],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Aggregate",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 0.0,
+                "Total Cost": 100.0,
+                "Plan Rows": 100,
+                "Plan Width": 32,
+                "Strategy": "Hashed",
+                "Partial Mode": "Simple",
+                "Group Key": [
+                  "customer.c_name"
+                ],
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Hash Join",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.0,
+                    "Total Cost": 100.0,
+                    "Plan Rows": 100,
+                    "Plan Width": 32,
+                    "Join Type": "Inner",
+                    "Hash Cond": "(orders.o_custkey = customer.c_custkey)",
+                    "Parent Relationship": "Outer",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 0.0,
+                        "Total Cost": 100.0,
+                        "Plan Rows": 100,
+                        "Plan Width": 32,
+                        "Parent Relationship": "Outer",
+                        "Relation Name": "orders",
+                        "Alias": "orders",
+                        "Filter": "((orders.o_orderdate >= '1994-03-01'::date) AND (orders.o_orderdate < '1994-09-01 00:00:00'::timestamp without time zone))"
+                      },
+                      {
+                        "Node Type": "Hash",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 0.0,
+                        "Total Cost": 100.0,
+                        "Plan Rows": 100,
+                        "Plan Width": 32,
+                        "Parent Relationship": "Inner",
+                        "Plans": [
+                          {
+                            "Node Type": "Seq Scan",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Startup Cost": 0.0,
+                            "Total Cost": 100.0,
+                            "Plan Rows": 100,
+                            "Plan Width": 32,
+                            "Parent Relationship": "Outer",
+                            "Relation Name": "customer",
+                            "Alias": "customer",
+                            "Filter": "(customer.c_nationkey = 7)"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "expected": [
+    [
+      "customer",
+      "c_custkey",
+      "join"
+    ],
+    [
+      "orders",
+      "o_custkey",
+      "join"
+    ],
+    [
+      "customer",
+      "c_nationkey",
+      "eq"
+    ],
+    [
+      "orders",
+      "o_orderdate",
+      "range"
+    ],
+    [
+      "customer",
+      "c_name",
+      "group"
+    ]
+  ]
+}

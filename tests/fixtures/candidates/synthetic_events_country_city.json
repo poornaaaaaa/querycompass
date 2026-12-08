@@ -1,0 +1,53 @@
+{
+  "name": "events_country_city",
+  "note": "schema-qualified table in another schema (synth), correlated equality columns",
+  "pg_schema": "synth",
+  "sql": "SELECT count(*) AS n, avg(amount) AS avg_amount FROM synth.events WHERE country = 2 AND city = 29 AND created_at >= DATE '2024-02-08'",
+  "plan": [
+    {
+      "Plan": {
+        "Node Type": "Aggregate",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 100.0,
+        "Plan Rows": 100,
+        "Plan Width": 32,
+        "Strategy": "Plain",
+        "Plans": [
+          {
+            "Node Type": "Seq Scan",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.0,
+            "Total Cost": 100.0,
+            "Plan Rows": 100,
+            "Plan Width": 32,
+            "Parent Relationship": "Outer",
+            "Relation Name": "events",
+            "Alias": "events",
+            "Schema": "synth",
+            "Filter": "((created_at >= '2024-02-08'::date) AND (country = 2) AND (city = 29))"
+          }
+        ]
+      }
+    }
+  ],
+  "expected": [
+    [
+      "events",
+      "country",
+      "eq"
+    ],
+    [
+      "events",
+      "city",
+      "eq"
+    ],
+    [
+      "events",
+      "created_at",
+      "range"
+    ]
+  ]
+}

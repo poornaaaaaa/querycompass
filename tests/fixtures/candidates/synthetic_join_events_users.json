@@ -1,0 +1,133 @@
+{
+  "name": "join_events_users",
+  "note": "explicit JOIN ... ON with table aliases (e, u); plan uses the aliases",
+  "pg_schema": "synth",
+  "sql": "SELECT u.segment, count(*) AS n, avg(e.amount) AS avg_amount FROM synth.events e JOIN synth.users u ON u.user_id = e.user_id WHERE u.country_id = 3 AND e.status = 1 AND e.created_at >= DATE '2023-01-01' GROUP BY u.segment ORDER BY u.segment",
+  "plan": [
+    {
+      "Plan": {
+        "Node Type": "Sort",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 100.0,
+        "Plan Rows": 100,
+        "Plan Width": 32,
+        "Sort Key": [
+          "u.segment"
+        ],
+        "Parent Relationship": "Outer",
+        "Plans": [
+          {
+            "Node Type": "Aggregate",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.0,
+            "Total Cost": 100.0,
+            "Plan Rows": 100,
+            "Plan Width": 32,
+            "Strategy": "Hashed",
+            "Partial Mode": "Simple",
+            "Group Key": [
+              "u.segment"
+            ],
+            "Parent Relationship": "Outer",
+            "Plans": [
+              {
+                "Node Type": "Hash Join",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 0.0,
+                "Total Cost": 100.0,
+                "Plan Rows": 100,
+                "Plan Width": 32,
+                "Join Type": "Inner",
+                "Hash Cond": "(e.user_id = u.user_id)",
+                "Parent Relationship": "Outer",
+                "Plans": [
+                  {
+                    "Node Type": "Seq Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.0,
+                    "Total Cost": 100.0,
+                    "Plan Rows": 100,
+                    "Plan Width": 32,
+                    "Parent Relationship": "Outer",
+                    "Relation Name": "events",
+                    "Alias": "e",
+                    "Schema": "synth",
+                    "Filter": "((e.created_at >= '2023-01-01'::date) AND (e.status = 1))"
+                  },
+                  {
+                    "Node Type": "Hash",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Startup Cost": 0.0,
+                    "Total Cost": 100.0,
+                    "Plan Rows": 100,
+                    "Plan Width": 32,
+                    "Parent Relationship": "Inner",
+                    "Plans": [
+                      {
+                        "Node Type": "Seq Scan",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Startup Cost": 0.0,
+                        "Total Cost": 100.0,
+                        "Plan Rows": 100,
+                        "Plan Width": 32,
+                        "Parent Relationship": "Outer",
+                        "Relation Name": "users",
+                        "Alias": "u",
+                        "Schema": "synth",
+                        "Filter": "(u.country_id = 3)"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "expected": [
+    [
+      "events",
+      "user_id",
+      "join"
+    ],
+    [
+      "users",
+      "user_id",
+      "join"
+    ],
+    [
+      "users",
+      "country_id",
+      "eq"
+    ],
+    [
+      "events",
+      "status",
+      "eq"
+    ],
+    [
+      "events",
+      "created_at",
+      "range"
+    ],
+    [
+      "users",
+      "segment",
+      "group"
+    ],
+    [
+      "users",
+      "segment",
+      "order"
+    ]
+  ]
+}

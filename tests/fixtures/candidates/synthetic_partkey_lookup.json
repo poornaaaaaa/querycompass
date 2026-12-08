@@ -1,0 +1,35 @@
+{
+  "name": "partkey_lookup",
+  "note": "one equality and one range filter on the same table",
+  "pg_schema": "public",
+  "sql": "SELECT l_orderkey, l_linenumber, l_quantity, l_extendedprice FROM lineitem WHERE l_partkey = 1234 AND l_shipdate >= DATE '1995-06-01'",
+  "plan": [
+    {
+      "Plan": {
+        "Node Type": "Seq Scan",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 100.0,
+        "Plan Rows": 100,
+        "Plan Width": 32,
+        "Parent Relationship": "Outer",
+        "Relation Name": "lineitem",
+        "Alias": "lineitem",
+        "Filter": "((l_shipdate >= '1995-06-01'::date) AND (l_partkey = 1234))"
+      }
+    }
+  ],
+  "expected": [
+    [
+      "lineitem",
+      "l_partkey",
+      "eq"
+    ],
+    [
+      "lineitem",
+      "l_shipdate",
+      "range"
+    ]
+  ]
+}

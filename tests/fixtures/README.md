@@ -3,3 +3,5 @@
 The `synthetic_*` files are **hand-written**, not captured from a running database. They copy the shape of PostgreSQL's `EXPLAIN (FORMAT JSON)` output and of `pg_stat_statements` rows, but their cost, row and timing numbers are made up. They only test that code handles the format. Never quote numbers from them as results.
 
 Real frozen plans (captured from the TPC-H database, one file per query) will be added here later and named `tpch_sf0.1_q<N>.json`.
+
+`candidates/synthetic_*.json` are hand-built cases for the candidate extraction tests: one SQL text, a plan written in PostgreSQL's real `EXPLAIN (FORMAT JSON)` shape (deparsed expressions such as `'1994-01-01'::date` and `= ANY ('{MAIL,SHIP}'::bpchar[])`), and the column uses a person worked out by reading the query. Their cost and row numbers are made up. Replace or add captured plans once the TPC-H database is running.

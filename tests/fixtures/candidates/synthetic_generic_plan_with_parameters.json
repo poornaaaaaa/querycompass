@@ -1,0 +1,35 @@
+{
+  "name": "generic_plan_with_parameters",
+  "note": "query text as pg_stat_statements stores it ($1, $2) and the matching GENERIC_PLAN",
+  "pg_schema": "public",
+  "sql": "select l_orderkey from lineitem where l_partkey = $1 and l_shipdate >= $2",
+  "plan": [
+    {
+      "Plan": {
+        "Node Type": "Seq Scan",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.0,
+        "Total Cost": 100.0,
+        "Plan Rows": 100,
+        "Plan Width": 32,
+        "Parent Relationship": "Outer",
+        "Relation Name": "lineitem",
+        "Alias": "lineitem",
+        "Filter": "((l_shipdate >= $2) AND (l_partkey = $1))"
+      }
+    }
+  ],
+  "expected": [
+    [
+      "lineitem",
+      "l_partkey",
+      "eq"
+    ],
+    [
+      "lineitem",
+      "l_shipdate",
+      "range"
+    ]
+  ]
+}
