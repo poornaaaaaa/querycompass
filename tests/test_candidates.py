@@ -404,3 +404,4 @@ def test_dry_run_stores_nothing(conn, loaded):
     report = store.generate_for_workload(conn, loaded.name, store=False)
     assert report.generated > 0 and report.inserted == 0
     assert conn.execute("SELECT count(*) FROM qc.candidate_index").fetchone()[0] == 0
+    assert conn.execute("SELECT count(*) FROM qc.plan_capture").fetchone()[0] == 0

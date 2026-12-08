@@ -12,6 +12,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 import psycopg
+from psycopg import sql
 
 from querycompass.candidates.extract import Catalog, extract_column_uses
 from querycompass.candidates.generate import (
@@ -154,8 +155,14 @@ def generate_for_workload(
                 with (
                     conn.transaction()
                 ):  # a savepoint: a failed EXPLAIN must not abort the run
+                    # plan the query in the workload's own schema, as the baselines do
+                    conn.execute(
+                        "SELECT set_config('search_path', %s, true)",
+                        (f"{sql.Identifier(schema).as_string(conn)}, public",),
+                    )
                     plan = collector.explain_json(conn, query_text)
-                    collector.store_baseline_plan(conn, query_id, plan)
+                    if store:  # a dry run keeps the plan in memory only
+                        collector.store_baseline_plan(conn, query_id, plan)
                 report.plans_captured += 1
             except (psycopg.Error, ValueError) as exc:
                 plan = None
@@ -176,5 +183,8 @@ def generate_for_workload(
         report.inserted, report.already_stored = store_candidates(
             conn, workload_id, merged
         )
-    conn.commit()
+    if store:
+        conn.commit()
+    else:
+        conn.rollback()  # a dry run leaves no trace
     return report
