@@ -61,6 +61,11 @@ class Direction:
     spread: np.ndarray  # ensemble spread of the full model, per pair
     params: dict = field(default_factory=dict)
     ablated_params: dict = field(default_factory=dict)
+    cv_residual_sd: float = float(
+        "nan"
+    )  # CV RMSE of log-speedup on the training workload
+    train_workload_id: int = 0
+    ensemble: object = None  # the full learned model, kept for the verifier
 
     @property
     def label(self) -> str:
@@ -127,6 +132,9 @@ def prepare_direction(
         spread,
         report.params,
         report_a.params,
+        train.cv_rmse(train_data, report.params, seed),
+        train_data.workload_id,
+        ensemble,
     )
 
 

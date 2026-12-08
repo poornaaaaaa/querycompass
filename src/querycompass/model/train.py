@@ -153,6 +153,23 @@ def cross_validate(
     return best["params"], table
 
 
+def cv_rmse(train: Dataset, params: dict, seed: int = MASTER_SEED) -> float:
+    """Root mean squared error of log-speedup on held-out folds of the TRAINING workload.
+
+    This is the error scale the verifier uses to turn a prediction into a confidence. It comes from
+    the training workload only (the same template-wise folds as cross_validate), so no test data is
+    involved. One model per fold, seed fixed.
+    """
+    folds = group_folds(train.groups, CV_FOLDS, seed)
+    y = train.y
+    out = np.empty(len(y))
+    for fold in sorted(set(folds.tolist())):
+        held = folds == fold
+        model = fit(train.X[~held], y[~held], params, seed, train.feature_names)
+        out[held] = model.predict(train.X[held])
+    return float(np.sqrt(np.mean((out - y) ** 2)))
+
+
 def train_ensemble(
     train: Dataset,
     params: dict,
