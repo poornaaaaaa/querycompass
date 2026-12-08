@@ -55,9 +55,15 @@ GRID: tuple[dict, ...] = tuple(
 CV_FOLDS = 5
 
 
-def fit(X: np.ndarray, y: np.ndarray, params: dict, seed: int) -> lgb.Booster:
+def fit(
+    X: np.ndarray,
+    y: np.ndarray,
+    params: dict,
+    seed: int,
+    names: tuple[str, ...] = FEATURE_NAMES,
+) -> lgb.Booster:
     """One model. NaN in X means "missing" and is handled by LightGBM."""
-    dataset = lgb.Dataset(X, label=y, feature_name=list(FEATURE_NAMES))
+    dataset = lgb.Dataset(X, label=y, feature_name=list(names))
     return lgb.train(
         {**BASE_PARAMS, **params, "seed": seed},
         dataset,
@@ -70,12 +76,13 @@ class Ensemble:
     boosters: list[lgb.Booster]
     seeds: tuple[int, ...]
     params: dict  # the grid cell chosen by cross-validation
+    feature_names: tuple[str, ...] = FEATURE_NAMES
 
     def predict(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(mean predicted log-speedup, spread = sample standard deviation over the members)."""
-        if X.shape[1] != len(FEATURE_NAMES):
+        if X.shape[1] != len(self.feature_names):
             raise ValueError(
-                f"expected {len(FEATURE_NAMES)} feature columns, got {X.shape[1]}"
+                f"expected {len(self.feature_names)} feature columns, got {X.shape[1]}"
             )
         each = np.vstack([b.predict(X) for b in self.boosters])
         spread = each.std(axis=0, ddof=1) if len(self.boosters) > 1 else 0 * each[0]
@@ -126,7 +133,7 @@ def cross_validate(
         scores = []
         for fold in sorted(set(folds.tolist())):
             held = folds == fold
-            model = fit(train.X[~held], y[~held], params, seed)
+            model = fit(train.X[~held], y[~held], params, seed, train.feature_names)
             rho, used, _ = per_query_spearman(
                 train.query_ids[held], model.predict(train.X[held]), train.speedup[held]
             )
@@ -153,4 +160,5 @@ def train_ensemble(
 ) -> Ensemble:
     """Train one model per seed on the whole training workload. Takes no test data by design."""
     X, y = train.X, train.y
-    return Ensemble([fit(X, y, params, s) for s in seeds], tuple(seeds), params)
+    boosters = [fit(X, y, params, s, train.feature_names) for s in seeds]
+    return Ensemble(boosters, tuple(seeds), params, train.feature_names)

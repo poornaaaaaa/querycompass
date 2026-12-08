@@ -268,9 +268,9 @@ def test_cross_validation_picks_a_grid_cell_and_never_trains_on_a_held_out_templ
     seen = []
     real_fit = train.fit
 
-    def spy(X, y, params, seed):
+    def spy(X, y, params, seed, *rest):
         seen.append(len(y))
-        return real_fit(X, y, params, seed)
+        return real_fit(X, y, params, seed, *rest)
 
     monkeypatch.setattr(train, "fit", spy)
     best, table = train.cross_validate(data, 42)

@@ -21,7 +21,6 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from querycompass.baselines import heuristic, whatif
-from querycompass.features.build import FEATURE_NAMES
 from querycompass.migrate import PROJECT_ROOT
 from querycompass.model import metrics, train
 from querycompass.model.data import (
@@ -210,7 +209,7 @@ def store_model(
                 report.version_tag,
                 train_data.workload_id,
                 report.seed,
-                Jsonb(list(FEATURE_NAMES)),
+                Jsonb(list(ensemble.feature_names)),
                 Jsonb(hyperparameters),
                 Jsonb(report.as_dict()),
                 shown,

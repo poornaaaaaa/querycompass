@@ -60,6 +60,7 @@ class Dataset:
     n_cols: np.ndarray  # index width, the tie-break of the ranking rule
     unlabelled: int = 0  # feature rows dropped because no 'ok' experiment exists
     unfeatured: int = 0  # labelled pairs with no feature row
+    feature_names: tuple[str, ...] = FEATURE_NAMES  # the columns of X, in order
 
     def __len__(self) -> int:
         return len(self.speedup)
@@ -83,6 +84,28 @@ class Dataset:
             self.X[mask],
             self.speedup[mask],
             self.n_cols[mask],
+            feature_names=self.feature_names,
+        )
+
+    def without(self, dropped: tuple[str, ...]) -> Dataset:
+        """The same rows with some feature columns removed (for ablations). The tie-break width
+        n_cols is kept even if its feature is dropped."""
+        unknown = set(dropped) - set(self.feature_names)
+        if unknown:
+            raise ValueError(f"unknown features: {sorted(unknown)}")
+        keep = [i for i, n in enumerate(self.feature_names) if n not in dropped]
+        return Dataset(
+            self.workload,
+            self.workload_id,
+            self.query_ids,
+            self.candidate_ids,
+            self.groups,
+            self.X[:, keep],
+            self.speedup,
+            self.n_cols,
+            self.unlabelled,
+            self.unfeatured,
+            tuple(self.feature_names[i] for i in keep),
         )
 
 
