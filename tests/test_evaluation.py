@@ -39,7 +39,7 @@ from querycompass.evaluation.run import (
 from querycompass.evaluation.session import timing_session
 from querycompass.features.build import FEATURE_NAMES
 from querycompass.labels.run import Settings
-from querycompass.model import train
+from querycompass.model import metrics, train
 from querycompass.model.data import Dataset
 
 # ---------- choosing a set under a budget ----------
@@ -537,17 +537,30 @@ def test_results_csv_has_fixed_columns_empty_cells_for_nan_and_refuses_unknown_c
         report.write_results([{"made_up": 1}], tmp_path / "x.csv")
 
 
-def test_the_overhead_keys_are_all_results_columns():
-    keys = overhead.finish(
-        {f"{k}_{a}_ms": 1.0 for k in overhead.KINDS for a in ("without", "with")}
+def test_every_key_any_part_of_the_evaluation_puts_in_a_result_row_is_a_results_column():
+    """A row with an unknown key makes write_results refuse the whole table, so every producer of
+    keys is checked against the schema (this once lost a finished measurement run)."""
+    columns = set(report.COLUMNS)
+    q = np.array([1, 1, 2, 2], dtype=np.int64)
+    c = np.array([1, 2, 1, 2], dtype=np.int64)
+    ranking = metrics.evaluate(
+        q, c, np.ones(4), np.array([2.0, 1.0, 3.0, 0.5]), np.array([2.0, 1.0, 3.0, 0.5])
     )
-    assert set(keys) <= set(report.COLUMNS) | {
-        f"{k}_{a}_ms" for k in ("write_total",) for a in ("without", "with")
+    produced = {
+        "ranking metrics": ranking,
+        "regression": regression.index_regressions(
+            c, np.array([2.0, 1.0, 3.0, 0.5]), [1]
+        ),
+        "overhead": overhead.finish(
+            {f"{k}_{a}_ms": 1.0 for k in overhead.KINDS for a in ("without", "with")}
+        ),
+        "end-to-end": endtoend.summarise(
+            endtoend.SetMeasurement((1,), without_ms={1: 1.0}, with_ms={1: 1.0}),
+            queries_for([1]),
+        ),
     }
-    assert set(report.rename_overhead(keys)) >= {
-        "insert_overhead_pct",
-        "write_total_overhead_pct",
-    }
+    for name, keys in produced.items():
+        assert set(keys) <= columns, (name, sorted(set(keys) - columns))
 
 
 # ---------- the direction glue: pairs, error analysis, dry-run selection ----------

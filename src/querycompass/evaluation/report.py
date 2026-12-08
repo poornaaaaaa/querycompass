@@ -9,7 +9,7 @@ from pathlib import Path
 COLUMNS = (
     "direction", "train_workload", "test_workload", "method", "budget_pct", "budget_mb",
     "n_indexes", "index_mb", "chosen_indexes",
-    "spearman", "spearman_queries_used", "precision_at_3", "precision_at_5",
+    "spearman", "spearman_queries_used", "spearman_queries_left_out", "precision_at_3", "precision_at_5",
     "chance_precision_at_3", "chance_precision_at_5",
     "workload_ms_without", "workload_ms_with", "workload_speedup",
     "queries_measured", "queries_failed",
@@ -19,7 +19,7 @@ COLUMNS = (
     "insert_without_ms", "insert_with_ms", "insert_overhead_pct",
     "update_without_ms", "update_with_ms", "update_overhead_pct",
     "delete_without_ms", "delete_with_ms", "delete_overhead_pct",
-    "write_total_overhead_pct",
+    "write_total_without_ms", "write_total_with_ms", "write_total_overhead_pct",
     "good_speedup_threshold", "repeats", "seed", "note",
 )  # fmt: skip
 

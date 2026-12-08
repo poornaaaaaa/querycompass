@@ -137,14 +137,18 @@ def main(argv: list[str] | None = None) -> int:
         print("dry run: nothing written")
         return 0
     out = args.out_dir
+    # Save everything measured BEFORE building any table, so a problem in a table can never lose a run.
+    args.raw_dir.mkdir(parents=True, exist_ok=True)
+    (args.raw_dir / "endtoend_raw.json").write_text(json.dumps(raw, indent=1) + "\n")
+    (args.raw_dir / "result_rows.json").write_text(
+        json.dumps(rows, indent=1, default=str) + "\n"
+    )
     report.write_results(rows, out / "results.csv")
     report.write_dicts(pairs, out / "pair_scores.csv")
     report.write_dicts(per_query, out / "per_query.csv")
     report.write_dicts(templates, out / "error_by_template.csv")
     report.write_dicts(paired, out / "paired_differences.csv")
     report.write_dicts(examples, out / "error_examples.csv")
-    args.raw_dir.mkdir(parents=True, exist_ok=True)
-    (args.raw_dir / "endtoend_raw.json").write_text(json.dumps(raw, indent=1) + "\n")
     written = figures.make_all(out / "results.csv", out / "pair_scores.csv", out)
     print(
         f"wrote {out / 'results.csv'} and {len(written)} figures in {out} ({time.monotonic() - start:.0f}s)"
