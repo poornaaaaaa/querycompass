@@ -37,18 +37,21 @@ EXPECTED_TABLES = {
 
 def test_real_migrations_are_numbered_without_gaps():
     files = migrate.list_migrations()
-    assert len(files) >= 8
+    assert len(files) >= 9
     assert [p.name[:3] for p in files] == [f"{i:03d}" for i in range(1, len(files) + 1)]
 
 
 def test_every_object_is_created_in_the_qc_schema():
     pattern = re.compile(
         r"CREATE\s+(?:UNIQUE\s+)?(?:TABLE|VIEW)\s+(?:IF NOT EXISTS\s+)?(\S+)"
-        r"|CREATE\s+(?:UNIQUE\s+)?INDEX\s+\S+\s+ON\s+(\S+)",
+        r"|CREATE\s+(?:UNIQUE\s+)?INDEX\s+\S+\s+ON\s+(\S+)"
+        r"|ALTER\s+TABLE\s+(?:IF EXISTS\s+)?(\S+)",
         re.IGNORECASE,
     )
     for path in migrate.list_migrations():
-        targets = [a or b for a, b in pattern.findall(path.read_text())]
+        targets = [
+            next(g for g in found if g) for found in pattern.findall(path.read_text())
+        ]
         assert targets, f"{path.name} creates nothing"
         for target in targets:
             assert target.startswith("qc."), (

@@ -96,6 +96,7 @@ erDiagram
         integer seed
         jsonb feature_names
         jsonb hyperparameters
+        jsonb metrics "held-out evaluation, learned models only"
         text artifact_path
         timestamptz trained_at
     }

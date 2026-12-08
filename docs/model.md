@@ -1,0 +1,38 @@
+# Model
+
+Code: `src/querycompass/model/`. Run: `uv run python -m querycompass.model --workload-a <A> --workload-b <B>`.
+
+## What it does
+- **Target:** `log(speedup)`, speedup = median latency without the index / with it (`qc.experiment_label`). The log keeps a few 800x speedups from dominating.
+- **Input:** the 38 features of `docs/features.md`, from `data/features/<workload>.csv`. Missing values stay missing (LightGBM handles them).
+- **Learner:** LightGBM regression, 200 rounds, learning rate 0.05, `deterministic=True`, one thread, row and feature sampling at 0.8.
+- **Hyper-parameters:** 4 cells (`num_leaves` 7 or 15, `min_data_in_leaf` 10 or 40), chosen by 5-fold cross-validation **inside the training workload**, folds holding out whole templates. Best mean per-query Spearman wins.
+
+## Uncertainty: a 5-model seed ensemble (seeds 42 to 46), not quantile regression
+- We rank candidates by the ensemble **mean**, which is steadier than one model; the **spread** (sample standard deviation over the 5 members) says how much the answer depends on the seed.
+- Quantile regression would need separate models per quantile, whose predictions can cross, and its median is a different target from the mean the other methods are compared with.
+- The spread measures model variance only, not label noise. It is therefore checked against the real error on the held-out workload (`uncertainty.spearman_spread_vs_abs_error` in the report) before any confidence gate in Week 4 relies on it.
+
+## Protocol (docs/evaluation_protocol.md, sections 6 to 8)
+- Train on A and test on B, then train on B and test on A. Both are reported. The same-workload case is refused by the code.
+- The test workload is read only after training is finished. `tests/test_model.py` checks that rewriting its labels cannot change the saved model (and was shown to fail if the model trains on it).
+- **Spearman:** per query over its candidates (average ranks for ties), then the mean over queries. Queries where it is undefined (all scores equal, or all measured speedups equal) are left out and counted.
+- **Precision@k:** k = 3 (headline) and 5 (appendix). A candidate is *good* if its measured speedup is above **1.10**.
+  - The protocol names no precision threshold. **I chose 1.10** to mirror the regression threshold (10%), so "good" is clearly outside timing noise. Change it with `--good-speedup`, or fix it in the protocol.
+  - Each precision is printed next to its chance level (the share of candidates that are good), because a query where most candidates are good makes any ranking look strong.
+- **Baselines** are scored from `qc.baseline_score` (latest run per workload) with the same functions and the same tie rule (fewer columns, then lower candidate id). A baseline that has not been run is reported as unavailable, never filled in.
+
+## Where results go
+- `qc.model_version`: one row per trained ensemble (`algorithm = lightgbm_ensemble`, `version_tag = train_<workload>_seed<seed>`, `trained_on_workload_id`, `feature_names`, `hyperparameters`, and `metrics`, the held-out evaluation).
+- `data/models/lightgbm_ensemble__<tag>/`: the 5 model files and `report.json` (same numbers as `metrics`).
+
+| train | test | method | Spearman | P@3 | P@5 |
+|---|---|---|---|---|---|
+| A | B | LightGBM ensemble / what-if / heuristic | [FILL] | [FILL] | [FILL] |
+| B | A | LightGBM ensemble / what-if / heuristic | [FILL] | [FILL] | [FILL] |
+
+## Limits to repeat in the report
+- Cross-workload transfer is hard: some features are on an absolute scale (table rows, plan cost) that differs between workloads. The scale-free features (`scan_rows_frac`, `lead_distinct_frac`, `whatif_benefit_ratio`, selectivities) are what should transfer. Whether to drop the absolute ones must be decided by cross-validation on the training workload only, never on the test workload.
+- Two workloads is a small sample of "workloads": results say nothing about other schemas, hardware or data sizes.
+- Timing noise is about 5% on tiny queries, so labels close to 1.0 are not reliable and Spearman among useless candidates is partly noise.
+- Per-query Spearman over only 3 to 10 candidates per query is itself noisy; report the number of queries used.
