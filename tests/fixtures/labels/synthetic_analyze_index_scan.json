@@ -1,0 +1,56 @@
+[
+  {
+    "Plan": {
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 0.0,
+      "Plan Rows": 1,
+      "Plan Width": 8,
+      "Actual Startup Time": 0.1,
+      "Actual Rows": 1,
+      "Actual Loops": 1,
+      "Node Type": "Aggregate",
+      "Strategy": "Plain",
+      "Partial Mode": "Simple",
+      "Total Cost": 120.5,
+      "Actual Total Time": 3.4,
+      "Shared Hit Blocks": 40,
+      "Shared Read Blocks": 3,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Plans": [
+        {
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.42,
+          "Plan Rows": 1,
+          "Plan Width": 8,
+          "Actual Startup Time": 0.1,
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Node Type": "Index Scan",
+          "Parent Relationship": "Outer",
+          "Scan Direction": "Forward",
+          "Index Name": "qc_label_7",
+          "Relation Name": "lineitem",
+          "Alias": "lineitem",
+          "Total Cost": 118.0,
+          "Index Cond": "(l_partkey = 1234)",
+          "Rows Removed by Index Recheck": 0,
+          "Actual Total Time": 3.3,
+          "Shared Hit Blocks": 40,
+          "Shared Read Blocks": 3,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0
+        }
+      ]
+    },
+    "Planning": {
+      "Shared Hit Blocks": 12,
+      "Shared Read Blocks": 0
+    },
+    "Planning Time": 0.21,
+    "Triggers": [],
+    "Execution Time": 3.62
+  }
+]

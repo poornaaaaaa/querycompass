@@ -5,3 +5,5 @@ The `synthetic_*` files are **hand-written**, not captured from a running databa
 Real frozen plans (captured from the TPC-H database, one file per query) will be added here later and named `tpch_sf0.1_q<N>.json`.
 
 `candidates/synthetic_*.json` are hand-built cases for the candidate extraction tests: one SQL text, a plan written in PostgreSQL's real `EXPLAIN (FORMAT JSON)` shape (deparsed expressions such as `'1994-01-01'::date` and `= ANY ('{MAIL,SHIP}'::bpchar[])`), and the column uses a person worked out by reading the query. Their cost and row numbers are made up. Replace or add captured plans once the TPC-H database is running.
+
+`labels/synthetic_analyze_*.json` are hand-built `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` outputs for the label-measurement tests: one plan that scans an index named `qc_label_7` and one sequential scan. The shape (Execution Time, the Shared Hit/Read Blocks of the top node) copies PostgreSQL's; every time and block count is made up. Never quote them as results.
