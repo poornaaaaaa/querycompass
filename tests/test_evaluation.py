@@ -717,5 +717,5 @@ def test_all_four_figures_are_written_from_the_csv_files(tmp_path):
     assert all(p.exists() and p.stat().st_size > 5000 for p in paths)
     assert (
         figures.METHODS[0][2] == "#257de0"
-        and len({c for _, _, c in figures.METHODS}) == 4
+        and len({c for _, _, c in figures.METHODS}) == len(figures.METHODS) == 5
     )

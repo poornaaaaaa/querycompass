@@ -20,6 +20,9 @@ COLUMNS = (
     "update_without_ms", "update_with_ms", "update_overhead_pct",
     "delete_without_ms", "delete_with_ms", "delete_overhead_pct",
     "write_total_without_ms", "write_total_with_ms", "write_total_overhead_pct",
+    "verifier_proposed", "verifier_rejected_confidence", "verifier_rejected_measured",
+    "verifier_confidence_threshold", "verifier_tolerance_pct", "verifier_rollback_checked",
+    "verifier_mean_abs_log_error", "verifier_direction_agreement",
     "good_speedup_threshold", "repeats", "seed", "note",
 )  # fmt: skip
 
@@ -60,3 +63,18 @@ def write_dicts(rows: list[dict], path: Path) -> Path:
         for row in rows:
             writer.writerow([cell(row.get(c)) for c in columns])
     return path
+
+
+def merge_results(path: Path, new_rows: list[dict]) -> Path:
+    """Add rows to an existing results.csv, replacing rows with the same (direction, method, budget)."""
+    kept: list[dict] = []
+    if path.exists():
+        with path.open(newline="") as handle:
+            kept = list(csv.DictReader(handle))
+
+    def key(row):
+        return (row["direction"], row["method"], float(row["budget_pct"] or 0))
+
+    replaced = {key(r) for r in new_rows}
+    kept = [r for r in kept if key(r) not in replaced]
+    return write_results(kept + new_rows, path)

@@ -34,8 +34,10 @@ METHODS = [
         "Learned, no what-if features (ablation)",
         "#f2a600",
     ),
+    ("lightgbm_ensemble_verified", "Learned + verifier", "#ee7fac"),
 ]
 DPI = 150
+SCORING = METHODS[:4]  # the verifier gates a set; it does not change any score
 
 
 def read_rows(path: Path) -> list[dict]:
@@ -58,7 +60,7 @@ def style(ax) -> None:
     ax.set_axisbelow(True)
 
 
-def legend(fig, handles=None) -> None:
+def legend(fig, handles=None, methods=None) -> None:
     handles = handles or [
         Line2D(
             [0],
@@ -70,7 +72,7 @@ def legend(fig, handles=None) -> None:
             markeredgecolor=c,
             label=n,
         )
-        for _, n, c in METHODS
+        for _, n, c in (methods or METHODS)
     ]
     fig.legend(
         handles=handles,
@@ -84,12 +86,17 @@ def legend(fig, handles=None) -> None:
 
 
 def grouped_bars(
-    ax, group_labels: list[str], values: dict[str, list[float]], fmt="{:.2f}"
+    ax,
+    group_labels: list[str],
+    values: dict[str, list[float]],
+    fmt="{:.2f}",
+    methods=None,
 ) -> None:
     """One cluster per group, one thin bar per method (fixed colours), value at each tip."""
-    n = len(METHODS)
+    methods = methods or METHODS
+    n = len(methods)
     width = 0.16
-    for k, (key, _, color) in enumerate(METHODS):
+    for k, (key, _, color) in enumerate(methods):
         xs = [g + (k - (n - 1) / 2) * (width + 0.02) for g in range(len(group_labels))]
         for x, v in zip(xs, values[key], strict=True):
             if math.isnan(v):
@@ -159,10 +166,10 @@ def fig_rank_quality(rows: list[dict], out: Path) -> Path:
                 for r in rows
                 if r["direction"] == direction and r["method"] != "no_index_control"
             )
-            for key, _, _ in METHODS:
+            for key, _, _ in SCORING:
                 r = pick(rows, direction, key, first)
                 values[key] = [num(r[metric]) if r else math.nan]
-            grouped_bars(ax, [""], values, "{:.3f}")
+            grouped_bars(ax, [""], values, "{:.3f}", SCORING)
             if metric == "precision_at_3":
                 chance = num(
                     pick(rows, direction, METHODS[0][0], first)["chance_precision_at_3"]
@@ -192,7 +199,7 @@ def fig_rank_quality(rows: list[dict], out: Path) -> Path:
         x=0.01,
         ha="left",
     )
-    legend(fig)
+    legend(fig, methods=SCORING)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     path = out / "fig1_rank_quality.png"
     fig.savefig(path, dpi=DPI, facecolor=SURFACE)
