@@ -19,6 +19,9 @@ erDiagram
     candidate_index ||..o{ experiment : "measured in"
     candidate_index ||..o{ recommendation : "recommended as"
     model_version |o..o{ recommendation : "made by"
+    model_version ||..o{ baseline_score : "produced by"
+    candidate_index ||..o{ baseline_score : "scored"
+    query |o..o{ baseline_score : "ranked for"
 
     workload {
         integer workload_id PK
@@ -109,6 +112,14 @@ erDiagram
         double verified_speedup
         timestamptz created_at
     }
+    baseline_score {
+        bigint baseline_score_id PK
+        integer model_version_id FK "which baseline run"
+        bigint query_id FK "NULL = whole-workload ranking"
+        integer candidate_id FK
+        integer rank_no
+        double score
+    }
 ```
 
 Not drawn: the view `qc.experiment_label`, which computes `speedup = median_ms_without / median_ms_with` and the buffer totals from `experiment`.
@@ -132,6 +143,7 @@ Third normal form (3NF) in one sentence: every non-key column is a fact about th
 5. **The associative entity.** Query and candidate are many-to-many: one query is tested with many candidates and one candidate helps many queries. `experiment` is the table for that pair, and the measurements describe the pair, so they sit there and nowhere else. `run_no` allows repeating a pair (for example to estimate timing noise).
 6. **Weak entities.** A snapshot is meaningless without its query, so its key includes `query_id` and it is deleted with the query. The same holds for `candidate_index_column`.
 7. **The baseline plan is stored once.** `plan_capture` with `plan_kind = 'baseline'` has no candidate and is shared by every experiment of that query, so it is not copied into each of them.
+8. **Baseline rankings are one table, not a copy of `recommendation`.** `baseline_score` holds the ranked list of one baseline run: one row per (run, query, candidate), plus workload-level rows with `query_id` NULL. The run is a `model_version` row (a baseline trains nothing, but it is still a versioned method, so it uses the same table as the learned model). `recommendation` could not hold this: it has no `query_id`, and its CHECK says only learned methods may have a `model_version_id`. Cross-workload checks must look at learned algorithms only, because a baseline row's `trained_on_workload_id` just means "the workload it was run on". The hypothetical plans are in `plan_capture`, not copied here.
 
 ## Honest limits (say these before the examiner does)
 

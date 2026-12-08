@@ -27,6 +27,7 @@ EXPECTED_TABLES = {
     "experiment",
     "model_version",
     "recommendation",
+    "baseline_score",
     "schema_migrations",
 }
 
@@ -36,7 +37,7 @@ EXPECTED_TABLES = {
 
 def test_real_migrations_are_numbered_without_gaps():
     files = migrate.list_migrations()
-    assert len(files) >= 7
+    assert len(files) >= 8
     assert [p.name[:3] for p in files] == [f"{i:03d}" for i in range(1, len(files) + 1)]
 
 
