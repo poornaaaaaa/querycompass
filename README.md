@@ -86,6 +86,8 @@ What the tables say, in words:
 - **End to end.** Testing on TPC-H, the what-if set gives the largest workload speedup at both budgets. Testing on the synthetic workload, what-if and both LightGBM models pick the same set at 10%, and the LightGBM ensemble's set is highest at 25%.
 - **Verifier.** The verified sets are small (1 or 2 indexes), none of their indexes made a query more than 10% slower in the labels, and their write overhead is lower than the unverified learned sets'. The price is speedup: in one case (train synthetic, test TPC-H, 10%) the single index shown gives the same workload time as the noise control. The model overestimated the speedup when tested on the synthetic workload and underestimated it at 10% on TPC-H.
 
+Where the model loses, the confidence-gate table and the regression rate with and without the verifier are analysed in [`docs/results/error_analysis.md`](docs/results/error_analysis.md); the report draft is [`docs/report.md`](docs/report.md).
+
 More figures: [ranking quality](docs/results/fig1_rank_quality.png), [regressions and write overhead](docs/results/fig3_regressions_writes.png), [predicted against measured speedup](docs/results/fig4_predicted_vs_measured.png). Per-query and per-template tables are in the same folder.
 
 ## Architecture
@@ -125,7 +127,7 @@ flowchart LR
     QC --> UI[Streamlit dashboard<br/>read-only]
 ```
 
-Every step is a command that reads from and writes to the `qc` schema, so a step can be rerun or resumed on its own. Each package in `src/querycompass/` is one box above. The steps are explained in [`docs/features.md`](docs/features.md), [`docs/model.md`](docs/model.md), [`docs/verifier.md`](docs/verifier.md) and [`docs/evaluation_protocol.md`](docs/evaluation_protocol.md).
+Every step is a command that reads from and writes to the `qc` schema, so a step can be rerun or resumed on its own. Each package in `src/querycompass/` is one box above. The steps are explained in [`docs/features.md`](docs/features.md), [`docs/model.md`](docs/model.md), [`docs/verifier.md`](docs/verifier.md) and [`docs/evaluation_protocol.md`](docs/evaluation_protocol.md) (frozen; the environment is in [`docs/environment.md`](docs/environment.md)). How to read the plans the features come from: [`docs/explain_notes.md`](docs/explain_notes.md).
 
 ## ER diagram
 
@@ -267,7 +269,7 @@ make up
 1. creates `.env` with a random database password if there is none (the password is not printed);
 2. builds and starts PostgreSQL 17 with pg_stat_statements and HypoPG (`docker compose up --build --wait`);
 3. checks that the database is empty or holds only its own earlier run, and stops otherwise, so it never replaces an existing database;
-4. applies the migrations and creates the HypoPG extension;
+4. applies the migrations and creates the HypoPG and pg_stat_statements extensions;
 5. loads TPC-H at scale factor 0.01;
 6. runs a small benchmark: a seeded workload of 60 TPC-H queries, its candidate indexes, both baselines, and measured speedups for 5 candidates;
 7. prints what was measured.
@@ -333,10 +335,10 @@ Statuses are derived from the stored rows (the database keeps only `verified` or
 
 - **Small evidence.** Two workloads on one schema each, one laptop, Docker. The results say nothing about other schemas, data sizes or hardware. The final run at scale factor 1 is still to come.
 - **Noise.** Timing noise on tiny queries is around 5%, so speedups close to 1.0 are not reliable. The no-index control rows show the noise of the end-to-end comparison.
-- **B-tree only, read-heavy queries.** No other index types, no partial or expression indexes, and no modelling of how indexes interact: the verifier handles interactions only by measuring the whole set together.
+- **B-tree only, read-heavy queries, plain selection.** No other index types and no partial or expression indexes. The selector behind these results walks each method's ranking and takes what fits the budget; it does not model how indexes interact (two overlapping indexes can both be taken), and the verifier handles interactions only by measuring the whole set together. An interaction-aware greedy (`--selector interaction_greedy` on `scripts/evaluate.py` and `scripts/verify.py`) was added afterwards; it writes to `docs/results/interaction_greedy/` and has not been measured yet.
 - **What the verifier cannot promise.** It times the workload's affected queries on a clone of the same machine. A query outside the workload, or one whose plan changes after `ANALYZE`, can still regress, and a slowdown close to the 10% tolerance can pass with 5 runs. The threshold (0.80) and tolerance (10%) were fixed in advance, not tuned.
 - **Model transfer.** Some features have an absolute scale (table rows, plan cost) that differs between workloads. Per-query Spearman over 3 to 10 candidates is itself noisy.
-- **Collector plans.** Statements from pg_stat_statements are explained with `GENERIC_PLAN`, whose estimates can differ from the plan a real run gets.
+- **Collector plans.** Statements from pg_stat_statements are explained with `GENERIC_PLAN`, whose estimates can differ from the plan a real run gets. A statement whose placeholders have no type the planner can infer, such as `sum(CASE WHEN … THEN $2 ELSE $3 END)`, cannot be planned at all; the collector reports it and stores the query without a plan (1 of the 12 TPC-H templates).
 - **Schema.** `experiment` keeps the with/without measurements as column pairs, and the rule that a query and its candidate belong to the same workload is enforced by the code and tests, not by the database. See [`docs/er_diagram.md`](docs/er_diagram.md).
 - **Dashboard.** The development database has no pg_stat_statements snapshots yet, so the Workload page shows its empty state there; the page is tested with fixture rows. The layout is designed for widths of about 1200 px and up.
 - **The bootstrap benchmark** at SF 0.01 checks that the pipeline runs end to end; it measures 5 candidates and is not an experiment.
