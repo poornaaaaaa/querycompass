@@ -1,0 +1,50 @@
+# QueryCompass dashboard. The colours repeat the tokens in src/querycompass/ui/theme.py;
+# tests/test_ui_theme.py fails if the two files drift apart.
+
+[server]
+enableStaticServing = true      # serves src/querycompass/ui/static/ (the self-hosted fonts)
+headless = true
+
+[client]
+toolbarMode = "minimal"         # hides the Streamlit menu, deploy button and rerun toolbar
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#0F766E"
+backgroundColor = "#F5F6F7"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#171A1F"
+borderColor = "#DADEE3"
+showWidgetBorder = true
+baseRadius = "4px"
+baseFontSize = 14
+font = "Instrument Sans"
+codeFont = "Spline Sans Mono"
+
+[[theme.fontFaces]]
+family = "Instrument Sans"
+url = "app/static/fonts/InstrumentSans-400.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "Instrument Sans"
+url = "app/static/fonts/InstrumentSans-500.woff2"
+weight = 500
+
+[[theme.fontFaces]]
+family = "Instrument Sans"
+url = "app/static/fonts/InstrumentSans-600.woff2"
+weight = 600
+
+[[theme.fontFaces]]
+family = "Spline Sans Mono"
+url = "app/static/fonts/SplineSansMono-400.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "Spline Sans Mono"
+url = "app/static/fonts/SplineSansMono-500.woff2"
+weight = 500
