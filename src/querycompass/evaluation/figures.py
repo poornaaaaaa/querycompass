@@ -81,7 +81,7 @@ def legend(fig, handles=None, methods=None) -> None:
         frameon=False,
         fontsize=8,
         labelcolor=INK,
-        bbox_to_anchor=(0.5, 1.0),
+        bbox_to_anchor=(0.5, 0.968),
     )
 
 
@@ -170,6 +170,7 @@ def fig_rank_quality(rows: list[dict], out: Path) -> Path:
                 r = pick(rows, direction, key, first)
                 values[key] = [num(r[metric]) if r else math.nan]
             grouped_bars(ax, [""], values, "{:.3f}", SCORING)
+            chance = None
             if metric == "precision_at_3":
                 chance = num(
                     pick(rows, direction, METHODS[0][0], first)["chance_precision_at_3"]
@@ -177,19 +178,10 @@ def fig_rank_quality(rows: list[dict], out: Path) -> Path:
                 ax.axhline(
                     chance, color=INK2, linewidth=1.0, linestyle=(0, (1, 2)), zorder=2
                 )
-                ax.annotate(
-                    f"chance {chance:.2f}",
-                    (0.5, chance),
-                    xycoords=("axes fraction", "data"),
-                    xytext=(0, 3),
-                    textcoords="offset points",
-                    fontsize=7,
-                    color=INK2,
-                    ha="right",
-                )
             ax.set_ylim(min(0, ax.get_ylim()[0]), 1.0)
+            note = f" (dotted line: chance {chance:.2f})" if chance is not None else ""
             ax.set_title(
-                f"{title}\nheld-out: {test}", fontsize=9, color=INK, loc="left"
+                f"{title}{note}\nheld-out: {test}", fontsize=9, color=INK, loc="left"
             )
     fig.suptitle(
         "Ranking quality on the held-out workload",
@@ -200,7 +192,7 @@ def fig_rank_quality(rows: list[dict], out: Path) -> Path:
         ha="left",
     )
     legend(fig, methods=SCORING)
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.tight_layout(rect=(0, 0, 1, 0.91))
     path = out / "fig1_rank_quality.png"
     fig.savefig(path, dpi=DPI, facecolor=SURFACE)
     plt.close(fig)
@@ -238,28 +230,20 @@ def budget_figure(
                 for key, _, _ in METHODS
             }
             grouped_bars(ax, [f"{b:g}% budget" for b in budgets], values, fmt)
+            note = ""
             if control and (c := pick(rows, direction, "no_index_control")):
                 level = num(c[metric])
                 ax.axhline(
                     level, color=INK2, linewidth=1.0, linestyle=(0, (1, 2)), zorder=2
                 )
-                ax.annotate(
-                    f"no-index control {level:.2f}",
-                    (1, level),
-                    xycoords=("axes fraction", "data"),
-                    xytext=(0, 3),
-                    textcoords="offset points",
-                    fontsize=7,
-                    color=INK2,
-                    ha="right",
-                )
+                note = f"\n(dotted line: no-index control {level:.2f})"
             ax.set_title(
-                f"{label}\nheld-out: {test}", fontsize=9, color=INK, loc="left"
+                f"{label}\nheld-out: {test}{note}", fontsize=9, color=INK, loc="left"
             )
             ax.margins(y=0.18)
     fig.suptitle(title, fontsize=11, color=INK, y=0.995, x=0.01, ha="left")
     legend(fig)
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
     path = out / name
     fig.savefig(path, dpi=DPI, facecolor=SURFACE)
     plt.close(fig)
@@ -281,7 +265,8 @@ def fig_scatter(pairs: list[dict], out: Path) -> Path:
         y = [num(r["predicted_speedup"]) for r in part]
         c = [num(r["ensemble_spread"]) for r in part]
         last = ax.scatter(x, y, c=c, cmap=cmap, s=9, alpha=0.75, linewidths=0, zorder=3)
-        lo, hi = 0.3, 1500
+        both = [v for v in x + y if v > 0]
+        lo, hi = min(both + [1.0]) / 1.5, max(both) * 1.5
         ax.plot([lo, hi], [lo, hi], color=INK2, linewidth=1.0, zorder=2)
         ax.axhline(1, color=GRID, linewidth=0.8, zorder=1)
         ax.axvline(1, color=GRID, linewidth=0.8, zorder=1)
@@ -291,15 +276,11 @@ def fig_scatter(pairs: list[dict], out: Path) -> Path:
         ax.set_ylim(lo, hi)
         ax.set_xlabel("measured speedup (log scale)", fontsize=8, color=INK2)
         ax.set_ylabel("predicted speedup (log scale)", fontsize=8, color=INK2)
-        ax.set_title(f"held-out: {test}", fontsize=9, color=INK, loc="left")
-        ax.annotate(
-            "perfect prediction",
-            (hi, hi),
-            xytext=(-4, -12),
-            textcoords="offset points",
-            fontsize=7,
-            color=INK2,
-            ha="right",
+        ax.set_title(
+            f"held-out: {test}\n(solid line: perfect prediction)",
+            fontsize=9,
+            color=INK,
+            loc="left",
         )
         style(ax)
         ax.grid(axis="x", color=GRID, linewidth=0.8)
