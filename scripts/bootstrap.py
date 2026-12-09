@@ -9,7 +9,7 @@ Steps, each one an existing command of the project:
   2. Docker: docker compose up --build --wait (PostgreSQL 17 with pg_stat_statements and HypoPG);
   3. safety check: stop if the database already holds data at another scale factor, so this command
      can never replace an existing development database;
-  4. migrations (python -m querycompass.migrate) and CREATE EXTENSION IF NOT EXISTS hypopg;
+  4. migrations (python -m querycompass.migrate) and the hypopg and pg_stat_statements extensions;
   5. TPC-H at scale factor 0.01 (scripts/load_tpch.py), skipped if it is already loaded;
   6. small benchmark: a seeded TPC-H workload of 60 queries, its candidate indexes, the what-if and
      heuristic baselines, and measured speedups (warm cache, median of 5 runs) for 5 candidates;
@@ -257,7 +257,8 @@ def main(argv: list[str] | None = None) -> int:
         run("apply migrations", [py, "-m", "querycompass.migrate"], env)
         with connect() as conn:
             conn.execute("CREATE EXTENSION IF NOT EXISTS hypopg")
-            print("hypopg extension is installed")
+            conn.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+            print("hypopg and pg_stat_statements extensions are installed")
             loaded = tpch_loaded(conn)
         if loaded:
             print("\nTPC-H is already loaded: skipping the load")
