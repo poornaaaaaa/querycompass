@@ -125,8 +125,24 @@ def read_statements(conn: psycopg.Connection) -> list[Statement]:
     return [Statement(*row) for row in rows]
 
 
+# pg_stat_statements replaces the string of a typed literal too: DATE '1998-04-23' is stored as
+# DATE $1, which is not valid SQL. CAST($1 AS date) means the same and can be planned.
+TYPED_PARAM_RE = re.compile(
+    r"\b(date|timestamptz|timestamp|time|interval)\s+(\$\d+)\b", re.IGNORECASE
+)
+
+
+def cast_typed_params(text: str) -> str:
+    """Rewrite DATE $1, INTERVAL $2 ... as CAST($1 AS date), CAST($2 AS interval) ..."""
+    return TYPED_PARAM_RE.sub(
+        lambda m: f"CAST({m.group(2)} AS {m.group(1).lower()})", text
+    )
+
+
 def explain_json(conn: psycopg.Connection, text: str) -> list:
     """EXPLAIN (FORMAT JSON) without ANALYZE: the statement is planned, never run."""
+    if needs_generic_plan(text):
+        text = cast_typed_params(text)
     options = "GENERIC_PLAN, FORMAT JSON" if needs_generic_plan(text) else "FORMAT JSON"
     query = sql.SQL("EXPLAIN ({}) ").format(sql.SQL(options)) + sql.SQL(
         text.strip().rstrip(";")

@@ -204,3 +204,34 @@ def test_stored_plan_is_the_frozen_fixture(conn, workload_id, statements, q6_pla
         "WHERE q.pg_queryid = 1001"
     ).fetchone()
     assert stored == q6_plan
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("WHERE d >= DATE $1", "WHERE d >= CAST($1 AS date)"),
+        (
+            "WHERE d < DATE $3 + INTERVAL $4 AND t > timestamp $5",
+            "WHERE d < CAST($3 AS date) + CAST($4 AS interval) AND t > CAST($5 AS timestamp)",
+        ),
+        (
+            "WHERE l_shipdate >= $1 AND updated = $2",
+            "WHERE l_shipdate >= $1 AND updated = $2",
+        ),
+        (
+            "SELECT candidate FROM t WHERE x = $10",
+            "SELECT candidate FROM t WHERE x = $10",
+        ),
+    ],
+)
+def test_typed_placeholders_become_casts(text, expected):
+    assert core.cast_typed_params(text) == expected
+
+
+def test_a_normalized_date_literal_can_be_explained(conn):
+    """pg_stat_statements stores DATE '1998-04-23' as DATE $1; EXPLAIN must still plan it."""
+    conn.execute("CREATE TABLE public.t (d date, n integer)")
+    text = "SELECT count(*) FROM t WHERE d >= DATE $1 AND d < DATE $1 + INTERVAL $2 AND n = $3"
+    plan = core.explain_json(conn, text)
+    node_type, _ = core.parse_plan(plan)
+    assert node_type == "Aggregate"
