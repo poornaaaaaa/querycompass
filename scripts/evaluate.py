@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
         help="per-query limit while timing (the protocol leaves it open, so it must be chosen)",
     )  # fmt: skip
     parser.add_argument(
-        "--budgets", default="10,25", help="storage budgets, % of database size"
+        "--budgets", default="10,25", help="storage budgets, %% of database size"
     )
     parser.add_argument("--repeats", type=int, choices=(5, 11), default=5)
     parser.add_argument(

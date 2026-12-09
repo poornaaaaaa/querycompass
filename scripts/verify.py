@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workload-b", required=True)
     parser.add_argument("--statement-timeout-s", type=float, required=True)
     parser.add_argument(
-        "--budgets", default="10,25", help="storage budgets, % of database size"
+        "--budgets", default="10,25", help="storage budgets, %% of database size"
     )
     parser.add_argument(
         "--confidence-threshold", type=float, default=CONFIDENCE_THRESHOLD
