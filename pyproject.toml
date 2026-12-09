@@ -21,6 +21,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "playwright>=1.65.3",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
