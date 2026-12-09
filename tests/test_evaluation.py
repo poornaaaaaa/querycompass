@@ -32,9 +32,11 @@ from querycompass.evaluation.run import (
     LEARNED,
     WHATIF,
     Direction,
+    choose_set,
     error_analysis,
     evaluate_direction,
     pair_rows,
+    pair_savings,
 )
 from querycompass.evaluation.session import timing_session
 from querycompass.features.build import FEATURE_NAMES
@@ -72,6 +74,65 @@ def tiny(costs, candidates, n_cols=None) -> Dataset:
         np.array(["t"] * n, dtype=object), X, np.ones(n),
         np.array(n_cols if n_cols is not None else [1] * n, dtype=float),
     )  # fmt: skip
+
+
+# ---------- interaction_greedy ----------
+
+
+def greedy(pairs, tables, sizes, budget):
+    q, c, v = zip(*pairs, strict=True) if pairs else ((), (), ())
+    return selection.choose_with_interactions(q, c, v, tables, sizes, budget)
+
+
+def test_an_overlapping_index_gets_no_credit_for_a_query_already_served():
+    # 1 and 2 both serve queries 10 and 11 on table t; 3 serves query 12 on t, less in total than 2.
+    pairs = [(10, 1, 50.0), (11, 1, 50.0), (10, 2, 45.0), (11, 2, 45.0), (12, 3, 30.0)]
+    tables = {1: "t", 2: "t", 3: "t"}
+    sizes = {1: 10, 2: 10, 3: 10}
+    # rank_fill takes 1 and 2 (scores 100 and 90) and never reaches 3
+    ranking = [(1, 100.0), (2, 90.0), (3, 30.0)]
+    assert selection.choose(ranking, sizes, 20) == [1, 2]
+    # the greedy sees that 2 adds nothing once 1 is built, and takes 3 instead
+    assert greedy(pairs, tables, sizes, 20) == [1, 3]
+
+
+def test_indexes_on_different_tables_of_one_query_both_count():
+    pairs = [(10, 1, 40.0), (10, 2, 30.0)]
+    assert greedy(pairs, {1: "orders", 2: "lineitem"}, {1: 1, 2: 1}, 2) == [1, 2]
+    assert greedy(pairs, {1: "orders", 2: "orders"}, {1: 1, 2: 1}, 2) == [1]
+
+
+def test_a_better_index_on_the_same_table_adds_only_the_difference():
+    # 2 is better for query 10 than the chosen 1, so it adds 70 - 40 = 30, and 3 adds 25
+    pairs = [(10, 1, 40.0), (11, 1, 40.0), (10, 2, 70.0), (12, 3, 25.0)]
+    tables = {1: "t", 2: "t", 3: "t"}
+    assert greedy(pairs, tables, {1: 1, 2: 1, 3: 1}, 1) == [1]  # 80 beats 70 and 25
+    assert greedy(pairs, tables, {1: 1, 2: 1, 3: 1}, 2) == [1, 2]
+    assert greedy(pairs, tables, {1: 1, 2: 1, 3: 1}, 3) == [1, 2, 3]
+
+
+def test_greedy_skips_what_does_not_fit_and_stops_when_nothing_helps():
+    pairs = [(10, 1, 100.0), (11, 2, 60.0), (12, 3, -5.0), (13, 4, 0.0)]
+    tables = dict.fromkeys((1, 2, 3, 4), "t")
+    assert greedy(pairs, tables, {1: 30, 2: 10, 3: 1, 4: 1}, 20) == [2]
+    assert greedy(pairs, tables, {1: 30, 2: 10, 3: 1, 4: 1}, 100) == [1, 2]
+    assert greedy([], {}, {}, 100) == []
+
+
+def test_an_expected_slowdown_counts_against_an_index_unless_a_better_one_serves_the_query():
+    tables = {1: "t", 2: "t"}
+    # index 2 helps query 11 by 10 but is expected to slow query 10 by 20: net loss, not taken
+    assert greedy([(11, 2, 10.0), (10, 2, -20.0)], tables, {2: 1}, 10) == []
+    # with index 1 serving query 10 (the planner would use the better index), 2 now adds 10
+    pairs = [(10, 1, 50.0), (11, 2, 10.0), (10, 2, -20.0)]
+    assert greedy(pairs, tables, {1: 1, 2: 1}, 10) == [1, 2]
+
+
+def test_ties_take_the_smaller_index_then_the_lower_id():
+    pairs = [(10, 5, 10.0), (11, 4, 10.0), (12, 3, 10.0)]
+    tables = dict.fromkeys((3, 4, 5), "t")
+    assert greedy(pairs, tables, {5: 1, 4: 2, 3: 2}, 1) == [5]
+    assert greedy(pairs, tables, {5: 2, 4: 2, 3: 2}, 2) == [3]
 
 
 def test_learned_ranking_sums_the_predicted_share_of_cost_saved():
@@ -656,6 +717,72 @@ def test_dry_run_chooses_sets_under_each_budget_without_timing_anything(
     )
 
 
+def test_pair_savings_are_the_stored_scores_or_the_predicted_cost_saved(direction):
+    assert list(pair_savings(direction, WHATIF)) == [9.0, 5.0, 1.0, 9.0, 5.0, 1.0]
+    # plan cost 100 * (1 - 1 / predicted speedup)
+    assert pair_savings(direction, LEARNED) == pytest.approx(
+        [50.0, 200 / 3, 100 / 3, 75.0, 50.0, -100.0]
+    )
+
+
+def test_choose_set_runs_either_selector_and_refuses_an_unknown_one(direction):
+    sizes = {c.candidate_id: 1 for c in direction.workload.candidates}
+    ids = [c.candidate_id for c in direction.workload.candidates]
+    assert choose_set(direction, WHATIF, sizes, 10) == ids  # rank_fill takes all three
+    # every candidate is on events and serves both queries, so only the best one counts
+    assert choose_set(direction, WHATIF, sizes, 10, "interaction_greedy") == [ids[0]]
+    with pytest.raises(ValueError, match="unknown selector"):
+        choose_set(direction, WHATIF, sizes, 10, "best")
+
+
+def test_dry_run_records_the_selector_in_every_row(conn, direction):
+    rows, _ = evaluate_direction(
+        conn, direction, (50.0,), SETTINGS, dry_run=True, selector="interaction_greedy"
+    )
+    assert {r["selector"] for r in rows} == {"interaction_greedy"}
+    assert all(r["n_indexes"] <= 1 for r in rows)
+
+
+def test_results_with_another_selector_do_not_replace_rank_fill_rows(tmp_path):
+    path = tmp_path / "results.csv"
+    report.write_results(
+        [{"direction": "a", "method": "m", "budget_pct": 10, "n_indexes": 3}], path
+    )
+    report.merge_results(
+        path,
+        [{"direction": "a", "method": "m", "selector": "interaction_greedy", "budget_pct": 10,
+          "n_indexes": 1}],
+    )  # fmt: skip
+    rows = list(csv.DictReader(path.open()))
+    assert [(r["selector"], r["n_indexes"]) for r in rows] == [
+        ("", "3"),
+        ("interaction_greedy", "1"),
+    ]
+    report.merge_results(path, [{"direction": "a", "method": "m", "selector": "rank_fill",
+                                 "budget_pct": 10, "n_indexes": 2}])  # fmt: skip
+    rows = list(csv.DictReader(path.open()))
+    assert sorted(r["n_indexes"] for r in rows) == ["1", "2"]
+
+
+def test_another_selector_writes_to_its_own_folder_by_default():
+    import importlib.util
+
+    from querycompass.migrate import PROJECT_ROOT
+
+    for script in ("evaluate", "verify"):
+        spec = importlib.util.spec_from_file_location(
+            script, PROJECT_ROOT / "scripts" / f"{script}.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        base = PROJECT_ROOT / "docs" / "results"
+        assert module.default_dir(base, "rank_fill") == base
+        assert (
+            module.default_dir(base, "interaction_greedy")
+            == base / "interaction_greedy"
+        )
+
+
 # ---------- figures ----------
 
 
@@ -719,3 +846,11 @@ def test_all_four_figures_are_written_from_the_csv_files(tmp_path):
         figures.METHODS[0][2] == "#257de0"
         and len({c for _, _, c in figures.METHODS}) == len(figures.METHODS) == 5
     )
+
+
+def test_selector_package_exposes_the_selection_used_for_the_results():
+    from querycompass import selector
+
+    assert selector.choose is selection.choose
+    assert selector.choose_with_interactions is selection.choose_with_interactions
+    assert selector.SELECTORS == ("rank_fill", "interaction_greedy")

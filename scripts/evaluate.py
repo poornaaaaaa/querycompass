@@ -35,7 +35,7 @@ from pathlib import Path
 
 import psycopg
 
-from querycompass.evaluation import figures, report
+from querycompass.evaluation import figures, report, selection
 from querycompass.evaluation.run import (
     error_analysis,
     evaluate_direction,
@@ -46,6 +46,11 @@ from querycompass.labels.run import Settings
 from querycompass.migrate import PROJECT_ROOT, MigrationError, connection_kwargs
 from querycompass.model import metrics, train
 from querycompass.model.data import DataError
+
+
+def default_dir(base: Path, selector: str) -> Path:
+    """The frozen rank_fill results keep their folder; another selector never overwrites them."""
+    return base if selector == selection.RANK_FILL else base / selector
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,16 +72,34 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=train.MASTER_SEED)
     parser.add_argument("--burn-in-s", type=float, default=2.0)
     parser.add_argument(
-        "--out-dir", type=Path, default=PROJECT_ROOT / "docs" / "results"
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="default docs/results, or docs/results/interaction_greedy with that selector",
     )
     parser.add_argument(
-        "--raw-dir", type=Path, default=PROJECT_ROOT / "data" / "evaluation"
+        "--raw-dir",
+        type=Path,
+        default=None,
+        help="default data/evaluation (per selector)",
+    )
+    parser.add_argument(
+        "--selector",
+        choices=selection.SELECTORS,
+        default=selection.RANK_FILL,
+        help="rank_fill (the frozen protocol) or interaction_greedy (secondary analysis)",
     )
     parser.add_argument("--dbname", default="querycompass")
     parser.add_argument(
         "--dry-run", action="store_true", help="no building, timing or writing"
     )
     args = parser.parse_args(argv)
+    args.out_dir = args.out_dir or default_dir(
+        PROJECT_ROOT / "docs" / "results", args.selector
+    )
+    args.raw_dir = args.raw_dir or default_dir(
+        PROJECT_ROOT / "data" / "evaluation", args.selector
+    )
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
@@ -117,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.good_speedup,
                     args.batch_rows,
                     args.dry_run,
+                    args.selector,
                 )
                 rows += direction_rows
                 raw[d.label] = direction_raw

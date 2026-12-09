@@ -138,6 +138,37 @@ def prepare_direction(
     )
 
 
+def pair_savings(d: Direction, method: str) -> np.ndarray:
+    """The method's per-pair saving estimate: what-if and heuristic scores as stored, learned
+    predictions turned into planner cost saved (the same units its workload ranking adds up)."""
+    if method in (LEARNED, ABLATED):
+        return selection.learned_savings(d.test, d.scores[method])
+    return np.asarray(d.scores[method], dtype=float)
+
+
+def choose_set(
+    d: Direction,
+    method: str,
+    sizes: dict[int, int],
+    budget_bytes: float,
+    selector: str = selection.RANK_FILL,
+) -> list[int]:
+    """The index set a method picks under the budget with the chosen selector."""
+    if selector == selection.RANK_FILL:
+        return selection.choose(d.rankings[method], sizes, budget_bytes)
+    if selector == selection.INTERACTION:
+        tables = {c.candidate_id: c.table for c in d.workload.candidates}
+        return selection.choose_with_interactions(
+            d.test.query_ids,
+            d.test.candidate_ids,
+            pair_savings(d, method),
+            tables,
+            sizes,
+            budget_bytes,
+        )
+    raise ValueError(f"unknown selector {selector!r}; use one of {selection.SELECTORS}")
+
+
 def describe(stored: list[StoredCandidate]) -> str:
     return "; ".join(str(c.candidate) for c in stored)
 
@@ -150,6 +181,7 @@ def evaluate_direction(
     threshold: float = metrics.GOOD_SPEEDUP,
     batch_rows: int = 5000,
     dry_run: bool = False,
+    selector: str = selection.RANK_FILL,
 ) -> tuple[list[dict], dict]:
     """Result rows for the held-out workload, and the raw per-query measurements of each set."""
     by_id = {c.candidate_id: c for c in d.workload.candidates}
@@ -159,6 +191,7 @@ def evaluate_direction(
         "direction": d.label,
         "train_workload": d.train_name,
         "test_workload": d.test_name,
+        "selector": selector,
         "good_speedup_threshold": threshold,
         "repeats": settings.repeats,
         "seed": settings.seed,
@@ -201,7 +234,7 @@ def evaluate_direction(
         for pct in budgets_pct:
             budget = db_bytes * pct / 100.0
             for method in METHODS:
-                chosen_ids = selection.choose(d.rankings[method], sizes, budget)
+                chosen_ids = choose_set(d, method, sizes, budget, selector)
                 row = {
                     **base,
                     "method": method,

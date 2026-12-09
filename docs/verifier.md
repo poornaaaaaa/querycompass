@@ -30,4 +30,4 @@ Per (query, index) pair: `P(not slower than tolerance) = Phi((mean + log(1+tol))
 - Only affected queries are timed; `ANALYZE` after a build can change plans of other queries on the same table, which are not measured.
 - A clone shares the machine's cache and settings, so its timings are comparable to the dev database but not to production.
 - With 5 runs per query a real slowdown close to the tolerance can pass (the separation rule trades missed small regressions for fewer false alarms).
-- Index interactions are handled only through the measured set (the whole surviving set is built together), not modelled.
+- Index interactions are handled only through the measured set (the whole surviving set is built together), not modelled by the verifier. With `--selector interaction_greedy` the proposed set itself comes from a selector that counts only the best chosen index per query and table.

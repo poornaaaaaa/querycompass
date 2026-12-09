@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 
 COLUMNS = (
-    "direction", "train_workload", "test_workload", "method", "budget_pct", "budget_mb",
+    "direction", "train_workload", "test_workload", "method", "selector", "budget_pct", "budget_mb",
     "n_indexes", "index_mb", "chosen_indexes",
     "spearman", "spearman_queries_used", "spearman_queries_left_out", "precision_at_3", "precision_at_5",
     "chance_precision_at_3", "chance_precision_at_5",
@@ -66,14 +66,20 @@ def write_dicts(rows: list[dict], path: Path) -> Path:
 
 
 def merge_results(path: Path, new_rows: list[dict]) -> Path:
-    """Add rows to an existing results.csv, replacing rows with the same (direction, method, budget)."""
+    """Add rows to an existing results.csv, replacing rows with the same (direction, method,
+    selector, budget). Rows written before the selector column existed used rank_fill."""
     kept: list[dict] = []
     if path.exists():
         with path.open(newline="") as handle:
             kept = list(csv.DictReader(handle))
 
     def key(row):
-        return (row["direction"], row["method"], float(row["budget_pct"] or 0))
+        return (
+            row["direction"],
+            row["method"],
+            row.get("selector") or "rank_fill",
+            float(row["budget_pct"] or 0),
+        )
 
     replaced = {key(r) for r in new_rows}
     kept = [r for r in kept if key(r) not in replaced]

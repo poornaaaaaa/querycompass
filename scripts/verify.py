@@ -34,7 +34,7 @@ from pathlib import Path
 
 import psycopg
 
-from querycompass.evaluation import figures, report
+from querycompass.evaluation import figures, report, selection
 from querycompass.labels.run import Settings
 from querycompass.migrate import PROJECT_ROOT, MigrationError
 from querycompass.model import metrics, train
@@ -42,6 +42,11 @@ from querycompass.model.data import DataError
 from querycompass.verifier.clone import SourceBusy
 from querycompass.verifier.run import verify_direction
 from querycompass.verifier.verify import CONFIDENCE_THRESHOLD, TOLERANCE
+
+
+def default_dir(base: Path, selector: str) -> Path:
+    """The frozen rank_fill results keep their folder; another selector never overwrites them."""
+    return base if selector == selection.RANK_FILL else base / selector
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,16 +72,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=train.MASTER_SEED)
     parser.add_argument("--burn-in-s", type=float, default=2.0)
     parser.add_argument(
-        "--out-dir", type=Path, default=PROJECT_ROOT / "docs" / "results"
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="default docs/results, or docs/results/interaction_greedy with that selector",
     )
     parser.add_argument(
         "--recommendations-dir",
         type=Path,
         default=PROJECT_ROOT / "data" / "recommendations",
     )
+    parser.add_argument(
+        "--selector",
+        choices=selection.SELECTORS,
+        default=selection.RANK_FILL,
+        help="rank_fill (the frozen protocol) or interaction_greedy (secondary analysis)",
+    )
     parser.add_argument("--dbname", default="querycompass")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    args.out_dir = args.out_dir or default_dir(
+        PROJECT_ROOT / "docs" / "results", args.selector
+    )
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
@@ -96,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
             out = verify_direction(
                 args.dbname, train_name, test_name, budgets, settings, args.recommendations_dir,
                 args.confidence_threshold, args.tolerance, args.good_speedup, args.batch_rows,
-                dry_run=args.dry_run,
+                dry_run=args.dry_run, selector=args.selector,
             )  # fmt: skip
             rows += out.rows
             verdicts += out.verdicts

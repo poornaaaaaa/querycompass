@@ -55,7 +55,9 @@ PAIRED_METRICS = {
 
 def read(name: str) -> list[dict[str, str]]:
     with (RESULTS / name).open(newline="") as handle:
-        return list(csv.DictReader(handle))
+        rows = list(csv.DictReader(handle))
+    # the README reports the frozen protocol's selector only (rows before the column were rank_fill)
+    return [r for r in rows if (r.get("selector") or "rank_fill") == "rank_fill"]
 
 
 def num(value: str) -> float:

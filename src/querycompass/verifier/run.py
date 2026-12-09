@@ -25,6 +25,7 @@ from querycompass.evaluation.run import (
     LEARNED,
     MB,
     Direction,
+    choose_set,
     describe,
     prepare_direction,
 )
@@ -137,6 +138,7 @@ def verified_row(
     settings: Settings,
     good_speedup: float,
     batch_rows: int,
+    selector: str = selection.RANK_FILL,
 ) -> dict:
     """One results.csv row for the shown set, measured for real like every other method."""
     by_id = {c.candidate_id: c for c in d.workload.candidates}
@@ -152,6 +154,7 @@ def verified_row(
         "train_workload": d.train_name,
         "test_workload": d.test_name,
         "method": VERIFIED,
+        "selector": selector,
         "budget_pct": budget_pct,
         "budget_mb": budget_bytes / MB,
         "n_indexes": len(shown),
@@ -188,6 +191,7 @@ def verify_direction(
     batch_rows: int = 5000,
     features_dir: Path = FEATURES_DIR,
     dry_run: bool = False,
+    selector: str = selection.RANK_FILL,
 ) -> Outcome:
     out = Outcome()
     # 1. read and decide (connection closed before any clone is made)
@@ -206,7 +210,7 @@ def verify_direction(
     model_version_id = row[0] if row else None
     out.sensitivity = confidence_table(d, tolerance)
     plans = {
-        pct: selection.choose(d.rankings[LEARNED], sizes, db_bytes * pct / 100.0)
+        pct: choose_set(d, LEARNED, sizes, db_bytes * pct / 100.0, selector)
         for pct in budgets_pct
     }
     if dry_run:
@@ -269,6 +273,7 @@ def verify_direction(
                     settings,
                     good_speedup,
                     batch_rows,
+                    selector,
                 )
             )
             labelled_worst = {

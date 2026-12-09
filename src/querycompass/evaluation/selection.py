@@ -1,11 +1,22 @@
 """Pick an index set under a storage budget from a method's workload-level ranking.
 
-One rule for every method, so differences come from the ranking and not from the chooser: walk the
-method's ranked candidates best first, skip any whose score is not positive (the method does not
-expect it to help), and take a candidate if its size still fits in what is left of the budget;
-a candidate that does not fit is skipped and the walk goes on.
-This is deliberately plain. It does not model interactions between chosen indexes (two indexes on
-the same columns both get picked); the selector with interaction handling is a later step.
+Two selectors, each applied the same way to every method, so differences come from the method's
+estimates and not from the chooser.
+
+rank_fill (choose; the frozen protocol and every SF 0.1 result): walk the method's ranked candidates
+best first, skip any whose score is not positive (the method does not expect it to help), and take a
+candidate if its size still fits in what is left of the budget; a candidate that does not fit is
+skipped and the walk goes on. It does not model interactions: two indexes that help the same query
+are both credited with the full saving and can both be taken.
+
+interaction_greedy (choose_with_interactions; added 9 Dec 2026, after the SF 0.1 results, so a
+secondary analysis): the method's per-query savings are combined assuming a query scans each table
+with at most one index, so for every (query, table) only the best chosen index counts. Greedy: at
+each step take the candidate that fits the budget and adds the most saving on top of what is
+already chosen; stop when nothing that fits adds a positive saving. An index the method expects to
+slow a query counts against it unless a better chosen index on the same table serves that query.
+Approximations: bitmap scans that combine two indexes, and self-joins (one table scanned twice), are
+treated as a single index per table.
 
 Workload-level score of a candidate:
   what-if      sum over queries of (planner cost without - cost with)   [stored by the baseline]
@@ -62,12 +73,22 @@ def baseline_ranking(
     return [(int(c), float(s)) for c, s in rows]
 
 
+RANK_FILL = "rank_fill"
+INTERACTION = "interaction_greedy"
+SELECTORS = (RANK_FILL, INTERACTION)
+
+
+def learned_savings(data: Dataset, predicted_log_speedup: np.ndarray) -> np.ndarray:
+    """Per pair: plan_cost * (1 - 1 / predicted_speedup), the predicted planner cost saved."""
+    cost_at = data.feature_names.index("plan_total_cost")
+    return data.X[:, cost_at] * (1.0 - np.exp(-predicted_log_speedup))
+
+
 def learned_ranking(
     data: Dataset, predicted_log_speedup: np.ndarray
 ) -> list[tuple[int, float]]:
     """Workload-level ranking of the learned method, from its per-pair predictions."""
-    cost_at = data.feature_names.index("plan_total_cost")
-    saving = data.X[:, cost_at] * (1.0 - np.exp(-predicted_log_speedup))
+    saving = learned_savings(data, predicted_log_speedup)
     totals: dict[int, float] = {}
     width: dict[int, float] = {}
     for candidate, value, n_cols in zip(
@@ -91,3 +112,51 @@ def choose(
             taken.append(candidate)
             left -= sizes[candidate]
     return taken
+
+
+def choose_with_interactions(
+    query_ids,
+    candidate_ids,
+    savings,
+    tables: dict[int, str],
+    sizes: dict[int, int],
+    budget_bytes: float,
+) -> list[int]:
+    """Candidate ids to build, in the order the greedy took them (see interaction_greedy above).
+
+    query_ids, candidate_ids and savings are parallel, one entry per (query, candidate) pair the
+    method scored; a saving is in the method's own units and only its order and sums matter.
+    """
+    pairs: dict[int, list[tuple[int, float]]] = {}
+    for q, c, value in zip(query_ids, candidate_ids, savings, strict=True):
+        pairs.setdefault(int(c), []).append((int(q), float(value)))
+    best: dict[
+        tuple[int, str], float
+    ] = {}  # (query, table) -> saving of the best chosen index
+
+    def gain(c: int) -> float:
+        table = tables[c]
+        total = 0.0
+        for q, value in pairs[c]:
+            old = best.get((q, table))
+            total += value if old is None else max(0.0, value - old)
+        return total
+
+    left = float(budget_bytes)
+    taken: list[int] = []
+    open_ = set(pairs)
+    while True:
+        fitting = [c for c in open_ if sizes[c] <= left]
+        scored = [(gain(c), c) for c in fitting]
+        scored = [(g, c) for g, c in scored if g > 0]
+        if not scored:
+            return taken
+        # most added saving first; ties: the smaller index, then the lower id (deterministic)
+        _, c = min(scored, key=lambda gc: (-gc[0], sizes[gc[1]], gc[1]))
+        taken.append(c)
+        left -= sizes[c]
+        open_.discard(c)
+        table = tables[c]
+        for q, value in pairs[c]:
+            key = (q, table)
+            best[key] = value if key not in best else max(best[key], value)
