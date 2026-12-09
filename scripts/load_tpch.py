@@ -210,9 +210,18 @@ def main() -> int:
     parser.add_argument(
         "--sf", type=float, default=0.1, help="TPC-H scale factor (default 0.1)"
     )
-    parser.add_argument("--host", default=os.environ.get("POSTGRES_HOST", "localhost"))
+    env_file = read_env_file(PROJECT_ROOT / ".env")
     parser.add_argument(
-        "--port", type=int, default=int(os.environ.get("POSTGRES_PORT", "5432"))
+        "--host",
+        default=os.environ.get("POSTGRES_HOST")
+        or env_file.get("POSTGRES_HOST", "localhost"),
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(
+            os.environ.get("POSTGRES_PORT") or env_file.get("POSTGRES_PORT", "5432")
+        ),
     )
     parser.add_argument("--dbname", default="querycompass")
     parser.add_argument("--user", default="postgres")

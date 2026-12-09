@@ -59,19 +59,26 @@ def read_env_file(path: Path) -> dict[str, str]:
 
 
 def connection_kwargs(dbname: str = "querycompass") -> dict[str, object]:
-    """Connection settings: host, port and password come from the environment or .env."""
-    password = os.environ.get("POSTGRES_PASSWORD") or read_env_file(
-        PROJECT_ROOT / ".env"
-    ).get("POSTGRES_PASSWORD")
+    """Connection settings: host, port, user and password come from the environment or .env.
+
+    The environment wins over .env; docker-compose.yml reads the same POSTGRES_PORT, so the
+    published port and the port Python connects to stay the same.
+    """
+    env_file = read_env_file(PROJECT_ROOT / ".env")
+
+    def setting(name: str, default: str | None = None) -> str | None:
+        return os.environ.get(name) or env_file.get(name) or default
+
+    password = setting("POSTGRES_PASSWORD")
     if not password:
         raise MigrationError(
             "POSTGRES_PASSWORD not found. Copy .env.example to .env and set it."
         )
     return {
-        "host": os.environ.get("POSTGRES_HOST", "localhost"),
-        "port": int(os.environ.get("POSTGRES_PORT", "5432")),
+        "host": setting("POSTGRES_HOST", "localhost"),
+        "port": int(setting("POSTGRES_PORT", "5432")),
         "dbname": dbname,
-        "user": os.environ.get("POSTGRES_USER", "postgres"),
+        "user": setting("POSTGRES_USER", "postgres"),
         "password": password,
     }
 

@@ -3,7 +3,9 @@ services:
     build:
       context: ./db
     image: querycompass-db:17
-    container_name: querycompass-db
+    # Default name querycompass-db. Set QC_CONTAINER_NAME (and POSTGRES_PORT) to run a second copy,
+    # for example a fresh clone, next to this one.
+    container_name: ${QC_CONTAINER_NAME:-querycompass-db}
     environment:
       POSTGRES_DB: querycompass
       POSTGRES_USER: postgres
@@ -18,7 +20,9 @@ services:
       - pg_stat_statements.track=all
     ports:
       # Bound to localhost only, so other machines on the network cannot reach the database.
-      - "127.0.0.1:5432:5432"
+      # The host port is POSTGRES_PORT from the environment or .env (default 5432); the Python
+      # code connects to the same variable.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       # Named volume: data survives `docker compose down` and restarts.
       # Only `docker compose down -v` deletes it.
