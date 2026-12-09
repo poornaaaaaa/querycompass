@@ -1,0 +1,81 @@
+"""README.md must show the saved results and the ER diagram exactly as the files hold them."""
+
+import importlib.util
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "readme_results.py"
+spec = importlib.util.spec_from_file_location("readme_results", SCRIPT)
+assert spec is not None and spec.loader is not None
+readme_results = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(readme_results)
+
+README = (ROOT / "README.md").read_text()
+
+
+def test_results_block_equals_what_the_result_files_give():
+    block = readme_results.render()
+    assert block in README, (
+        "README results are stale: run uv run python scripts/readme_results.py --write"
+    )
+
+
+def test_er_block_equals_docs_er_diagram():
+    assert readme_results.er_block() in README, (
+        "run uv run python scripts/readme_results.py --write"
+    )
+
+
+def test_results_come_first_and_sections_are_in_order():
+    headings = re.findall(r"^## (.+)$", README, re.MULTILINE)
+    assert headings[:5] == [
+        "Results",
+        "Architecture",
+        "ER diagram",
+        "Setup",
+        "Limitations",
+    ]
+    assert "```mermaid\nflowchart" in README
+
+
+def test_rendered_numbers_are_the_csv_values():
+    """Spot checks against the raw CSV text, so a bug in render() cannot hide behind itself."""
+    rows = readme_results.read("results.csv")
+    whatif = next(
+        r
+        for r in rows
+        if r["method"] == "hypopg_whatif"
+        and r["budget_pct"] == "10"
+        and r["direction"].startswith("synthetic")
+    )
+    block = readme_results.render()
+    assert (
+        f"| What-if (HypoPG) | 10% | {whatif['n_indexes']} | {float(whatif['workload_speedup']):.2f} |"
+        in block
+    )
+    assert f"{float(whatif['spearman']):.3f}" in block
+    summary = readme_results.read("verifier_summary.csv")
+    assert all(f"{float(s['measured_total_speedup']):.2f}" in block for s in summary)
+
+
+def test_proposed_equals_held_back_plus_rejected_plus_shown():
+    block = readme_results.render()
+    verifier = block[block.index("**Verifier.**") :]
+    for line in verifier.splitlines():
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) == 9 and cells[1].endswith("%"):
+            proposed, held, rejected, shown = map(int, cells[2:6])
+            assert proposed == held + rejected + shown, line
+
+
+def test_no_fill_free_claim_of_the_final_run():
+    """The scale-factor-1 run is not done: the README must say so with [FILL]."""
+    assert "[FILL]" in README
+
+
+def test_replace_block_refuses_a_readme_without_markers():
+    import pytest
+
+    with pytest.raises(ValueError):
+        readme_results.replace_block("no markers here", "x")
