@@ -26,10 +26,20 @@ Code: `src/querycompass/model/`. Run: `uv run python -m querycompass.model --wor
 - `qc.model_version`: one row per trained ensemble (`algorithm = lightgbm_ensemble`, `version_tag = train_<workload>_seed<seed>`, `trained_on_workload_id`, `feature_names`, `hyperparameters`, and `metrics`, the held-out evaluation).
 - `data/models/lightgbm_ensemble__<tag>/`: the 5 model files and `report.json` (same numbers as `metrics`).
 
+Held-out results of the SF 0.1 development runs, copied from `docs/results/results.csv` (ranking metrics do not depend on the budget). The final SF 1 numbers replace these after that run.
+
 | train | test | method | Spearman | P@3 | P@5 |
-|---|---|---|---|---|---|
-| A | B | LightGBM ensemble / what-if / heuristic | [FILL] | [FILL] | [FILL] |
-| B | A | LightGBM ensemble / what-if / heuristic | [FILL] | [FILL] | [FILL] |
+|---|---|---|---:|---:|---:|
+| TPC-H | synthetic | LightGBM ensemble | 0.784 | 0.860 | 0.842 |
+| TPC-H | synthetic | LightGBM, no what-if features | 0.709 | 0.838 | 0.834 |
+| TPC-H | synthetic | what-if (HypoPG) | 0.753 | 0.867 | 0.845 |
+| TPC-H | synthetic | heuristic (column frequency) | -0.077 | 0.800 | 0.820 |
+| TPC-H | synthetic | chance | | 0.776 | 0.776 |
+| synthetic | TPC-H | LightGBM ensemble | 0.732 | 0.733 | 0.683 |
+| synthetic | TPC-H | LightGBM, no what-if features | 0.549 | 0.688 | 0.663 |
+| synthetic | TPC-H | what-if (HypoPG) | 0.840 | 0.733 | 0.680 |
+| synthetic | TPC-H | heuristic (column frequency) | 0.126 | 0.674 | 0.657 |
+| synthetic | TPC-H | chance | | 0.643 | 0.643 |
 
 ## Limits to repeat in the report
 - Cross-workload transfer is hard: some features are on an absolute scale (table rows, plan cost) that differs between workloads. The scale-free features (`scan_rows_frac`, `lead_distinct_frac`, `whatif_benefit_ratio`, selectivities) are what should transfer. Whether to drop the absolute ones must be decided by cross-validation on the training workload only, never on the test workload.
