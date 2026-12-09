@@ -3,10 +3,13 @@
 The database is called qc_test_<random>, is created on the server from POSTGRES_PASSWORD
 (environment or .env) and dropped after the test. The querycompass database is never touched.
 If the server cannot be reached the test is skipped (pytest lists it as skipped, not passed).
+With QC_REQUIRE_DB=1 (set in CI) every skip is reported as a failure instead, so a missing server or
+a missing extension cannot make the suite pass silently.
 """
 
 from __future__ import annotations
 
+import os
 import uuid
 
 import psycopg
@@ -42,3 +45,15 @@ def conn(empty_db):
     with psycopg.connect(**empty_db) as connection:
         migrate.migrate(connection)
         yield connection
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """With QC_REQUIRE_DB=1, turn a skipped test into a failure."""
+    outcome = yield
+    report = outcome.get_result()
+    if report.skipped and os.environ.get("QC_REQUIRE_DB") == "1":
+        report.outcome = "failed"
+        report.longrepr = (
+            f"skipped, but QC_REQUIRE_DB=1 requires it to run: {report.longrepr}"
+        )
