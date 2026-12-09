@@ -1,0 +1,11 @@
+direction,confidence_threshold,candidates_expected_to_help,pass_confidence_gate,pass_but_regress_10pct_in_labels,regress_share_among_passing
+tpch_templates_seed42 -> synthetic_skew_seed42,0.5,39,39,6,0.153846
+tpch_templates_seed42 -> synthetic_skew_seed42,0.7,39,33,4,0.121212
+tpch_templates_seed42 -> synthetic_skew_seed42,0.8,39,28,1,0.0357143
+tpch_templates_seed42 -> synthetic_skew_seed42,0.9,39,24,0,0
+tpch_templates_seed42 -> synthetic_skew_seed42,0.95,39,23,0,0
+synthetic_skew_seed42 -> tpch_templates_seed42,0.5,42,42,14,0.333333
+synthetic_skew_seed42 -> tpch_templates_seed42,0.7,42,30,9,0.3
+synthetic_skew_seed42 -> tpch_templates_seed42,0.8,42,23,4,0.173913
+synthetic_skew_seed42 -> tpch_templates_seed42,0.9,42,16,3,0.1875
+synthetic_skew_seed42 -> tpch_templates_seed42,0.95,42,14,3,0.214286

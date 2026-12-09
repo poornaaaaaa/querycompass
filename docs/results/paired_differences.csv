@@ -1,0 +1,19 @@
+direction,metric,learned_minus,n,mean_diff,ci_low,ci_high
+tpch_templates_seed42 -> synthetic_skew_seed42,spearman,hypopg_whatif,300,0.0310866,0.00357295,0.0580138
+tpch_templates_seed42 -> synthetic_skew_seed42,precision_at_3,hypopg_whatif,300,-0.00666667,-0.0122222,-0.00222222
+tpch_templates_seed42 -> synthetic_skew_seed42,top1_speedup,hypopg_whatif,300,4.94058,-1.78673,12.7615
+tpch_templates_seed42 -> synthetic_skew_seed42,spearman,column_frequency,270,0.850111,0.764169,0.93747
+tpch_templates_seed42 -> synthetic_skew_seed42,precision_at_3,column_frequency,300,0.06,0.0455556,0.0744444
+tpch_templates_seed42 -> synthetic_skew_seed42,top1_speedup,column_frequency,300,116.788,89.5049,147.465
+tpch_templates_seed42 -> synthetic_skew_seed42,spearman,lightgbm_ensemble_no_whatif_features,300,0.0744706,0.0495043,0.10032
+tpch_templates_seed42 -> synthetic_skew_seed42,precision_at_3,lightgbm_ensemble_no_whatif_features,300,0.0222222,0.0122222,0.0344444
+tpch_templates_seed42 -> synthetic_skew_seed42,top1_speedup,lightgbm_ensemble_no_whatif_features,300,24.9629,14.7696,36.6023
+synthetic_skew_seed42 -> tpch_templates_seed42,spearman,hypopg_whatif,300,-0.107169,-0.137493,-0.0773461
+synthetic_skew_seed42 -> tpch_templates_seed42,precision_at_3,hypopg_whatif,300,0,-0.00888889,0.00888889
+synthetic_skew_seed42 -> tpch_templates_seed42,top1_speedup,hypopg_whatif,300,-0.697307,-1.61106,-0.0137054
+synthetic_skew_seed42 -> tpch_templates_seed42,spearman,column_frequency,275,0.58797,0.482128,0.690456
+synthetic_skew_seed42 -> tpch_templates_seed42,precision_at_3,column_frequency,300,0.0588889,0.0422222,0.0755556
+synthetic_skew_seed42 -> tpch_templates_seed42,top1_speedup,column_frequency,300,381.891,283.636,491.388
+synthetic_skew_seed42 -> tpch_templates_seed42,spearman,lightgbm_ensemble_no_whatif_features,300,0.183941,0.146845,0.220431
+synthetic_skew_seed42 -> tpch_templates_seed42,precision_at_3,lightgbm_ensemble_no_whatif_features,300,0.0455556,0.0322222,0.06
+synthetic_skew_seed42 -> tpch_templates_seed42,top1_speedup,lightgbm_ensemble_no_whatif_features,300,1.94602,1.3429,2.60273

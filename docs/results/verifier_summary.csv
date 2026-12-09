@@ -1,0 +1,5 @@
+direction,budget_pct,rounds,rollback_checked,indexes_proposed,indexes_shown,queries,mean_abs_log_error,median_abs_log_error,direction_agreement,spearman,predicted_total_speedup,measured_total_speedup
+tpch_templates_seed42 -> synthetic_skew_seed42,10,1,True,3,1,60,0.693878,0.663427,1,0.977465,11.9008,6.51182
+tpch_templates_seed42 -> synthetic_skew_seed42,25,1,True,8,2,60,0.708075,0.691099,1,0.977159,11.9155,6.49486
+synthetic_skew_seed42 -> tpch_templates_seed42,10,2,True,8,1,25,0.516903,0.494628,1,0.95612,2.12874,3.43173
+synthetic_skew_seed42 -> tpch_templates_seed42,25,3,True,7,2,75,0.228202,0.214399,1,0.545039,2.06937,1.91427
