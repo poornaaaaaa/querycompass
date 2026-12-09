@@ -405,3 +405,158 @@ def test_dry_run_stores_nothing(conn, loaded):
     assert report.generated > 0 and report.inserted == 0
     assert conn.execute("SELECT count(*) FROM qc.candidate_index").fetchone()[0] == 0
     assert conn.execute("SELECT count(*) FROM qc.plan_capture").fetchone()[0] == 0
+
+
+# ---------- review fixes: subplans, correlated subqueries, NOT LIKE, B-tree only ----------
+
+
+def plan_with_filter(relation, alias, text):
+    return [
+        {
+            "Plan": {
+                "Node Type": "Seq Scan",
+                "Relation Name": relation,
+                "Alias": alias,
+                "Filter": text,
+            }
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "((o_totalprice > (SubPlan 1)) AND (o_orderstatus = 'F'::bpchar))",
+        "((o_totalprice > (InitPlan 1).col1) AND (o_orderstatus = 'F'::bpchar))",
+        "((o_orderstatus = 'F'::bpchar) AND (o_totalprice > (hashed SubPlan 2)))",
+    ],
+)
+def test_a_subplan_reference_does_not_hide_the_other_conditions(text):
+    warnings = []
+    found = set(
+        extract.extract_from_plan(
+            plan_with_filter("orders", "orders", text), CATALOG, warnings
+        )
+    )
+    assert ColumnUse("orders", "o_orderstatus", "eq") in found
+    assert (
+        ColumnUse("orders", "o_totalprice", "range") in found
+    )  # a subplan value is a constant
+    assert warnings == []
+
+
+def test_pg17_any_with_a_hashed_subplan_is_an_equality():
+    text = "(ANY (ps_suppkey = (hashed SubPlan 1).col1))"
+    found = extract.extract_from_plan(
+        plan_with_filter("partsupp", "partsupp", text), CATALOG, []
+    )
+    assert found == [ColumnUse("partsupp", "ps_suppkey", "eq")]
+
+
+def test_one_unreadable_part_keeps_the_rest_and_warns():
+    text = "((o_orderstatus = 'F'::bpchar) AND (o_comment @@@ ))"
+    warnings = []
+    found = extract.extract_from_plan(
+        plan_with_filter("orders", "orders", text), CATALOG, warnings
+    )
+    assert found == [ColumnUse("orders", "o_orderstatus", "eq")]
+    assert len(warnings) == 1
+
+
+def test_and_inside_quotes_or_parentheses_is_not_a_split_point():
+    assert extract._conjuncts("((a = 'x AND y') AND (b IN (1, 2)))") == [
+        "(a = 'x AND y')",
+        "(b IN (1, 2))",
+    ]
+    assert extract._conjuncts("((a = 1) OR (b = 2))") == ["(a = 1) OR (b = 2)"]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1 FROM part WHERE p_name NOT LIKE 'forest%'",
+        "SELECT 1 FROM part WHERE NOT p_name LIKE 'forest%'",
+    ],
+)
+def test_not_like_is_not_a_range_on_the_sql_side(sql):
+    assert extract.extract_from_sql(sql, CATALOG) == []
+
+
+def test_not_like_is_not_a_range_on_the_plan_side():
+    plan = plan_with_filter("part", "part", "(p_name !~~ 'forest%'::text)")
+    assert extract.extract_from_plan(plan, CATALOG, []) == []
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM orders o WHERE EXISTS (SELECT 1 FROM lineitem l WHERE l.l_orderkey = o.o_orderkey)",
+        "SELECT * FROM orders WHERE EXISTS (SELECT 1 FROM lineitem WHERE l_orderkey = o_orderkey)",
+    ],
+)
+def test_correlated_subquery_resolves_names_of_the_outer_select(sql):
+    found = set(extract.extract_from_sql(sql, CATALOG))
+    assert {
+        ColumnUse("lineitem", "l_orderkey", "join"),
+        ColumnUse("orders", "o_orderkey", "join"),
+    } <= found
+
+
+def test_inner_select_wins_over_the_outer_one_and_ambiguity_is_never_guessed():
+    catalog = {
+        "a": frozenset({"id", "x"}),
+        "b": frozenset({"id", "y"}),
+        "c": frozenset({"id"}),
+    }
+    inner_first = "SELECT 1 FROM a WHERE EXISTS (SELECT 1 FROM b WHERE id = 3)"
+    assert extract.extract_from_sql(inner_first, catalog) == [
+        ColumnUse("b", "id", "eq")
+    ]
+    ambiguous = "SELECT 1 FROM a WHERE EXISTS (SELECT 1 FROM b, c WHERE id = 3)"
+    assert extract.extract_from_sql(ambiguous, catalog) == []
+    outer_alias = "SELECT 1 FROM a t WHERE EXISTS (SELECT 1 FROM b WHERE b.y = t.x)"
+    assert set(extract.extract_from_sql(outer_alias, catalog)) == {
+        ColumnUse("b", "y", "join"),
+        ColumnUse("a", "x", "join"),
+    }
+
+
+def test_only_btree_indexes_count_as_existing(conn):
+    from querycompass.candidates import store
+
+    conn.execute(
+        "CREATE SCHEMA s; CREATE TABLE s.t (id integer PRIMARY KEY, u integer, v integer, w integer)"
+    )
+    conn.execute("CREATE INDEX ON s.t USING hash (u)")
+    conn.execute("CREATE INDEX ON s.t USING brin (v)")
+    conn.execute("CREATE INDEX ON s.t (w)")
+    found = store.load_existing_indexes(conn, "s")
+    assert {index.columns for index in found} == {("id",), ("w",)}
+
+
+# ---------- the command line ----------
+
+
+def test_command_line_dry_run_and_store(empty_db, conn, loaded, capsys):
+    from querycompass.candidates.__main__ import main
+
+    conn.commit()  # the command opens its own connection
+    name = empty_db["dbname"]
+    assert main(["--workload", loaded.name, "--dbname", name, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "60 queries" in out and "dry run: nothing stored" in out
+    assert conn.execute("SELECT count(*) FROM qc.candidate_index").fetchone()[0] == 0
+
+    assert main(["--workload", loaded.name, "--dbname", name]) == 0
+    stored = conn.execute("SELECT count(*) FROM qc.candidate_index").fetchone()[0]
+    assert (
+        stored > 0
+        and f"stored: {stored} new, 0 already there" in capsys.readouterr().out
+    )
+
+
+def test_command_line_reports_an_unknown_workload(empty_db, conn, capsys):
+    from querycompass.candidates.__main__ import main
+
+    assert main(["--workload", "no_such_workload", "--dbname", empty_db["dbname"]]) == 1
+    assert "found 0" in capsys.readouterr().err

@@ -16,9 +16,15 @@ Each use has a role:
   order  bare column in ORDER BY
 Conditions an ordinary B-tree on the column cannot serve are ignored: <>, NOT, functions of
 a column (extract(year from d)), column compared with another column of the same table, and
-LIKE with a leading wildcard. A cast around a bare column is looked through, because
+LIKE with a leading wildcard, and NOT LIKE (PostgreSQL prints it as !~~). A cast around a bare column is looked through, because
 PostgreSQL adds casts such as ::text or ::bpchar when it prints plans. Columns that cannot be
-matched to exactly one table in the catalog are skipped, never guessed.
+matched to exactly one table in the catalog are skipped, never guessed. A sub-select can
+refer to the tables of the SELECTs around it (a correlated subquery): a name is looked up in
+the innermost SELECT first, then outwards, as SQL does.
+Plan conditions are split at their top-level ANDs and each part is parsed on its own, so one
+part the parser cannot read does not hide the others. A subplan reference such as
+(SubPlan 1), (hashed SubPlan 2) or (InitPlan 1).col1 is a value computed by the plan, so it
+is read as a constant.
 """
 
 from __future__ import annotations
@@ -101,6 +107,9 @@ def visit_predicate(node: exp.Expression | None, resolve: Resolver, out: _Uses) 
         node = node.this
     if node is None or isinstance(node, exp.Not):
         return
+    if isinstance(node, exp.Any) and isinstance(node.this, (exp.Paren, exp.EQ)):
+        visit_predicate(node.this, resolve, out)  # ANY (col = (hashed SubPlan 1).col1)
+        return
     if isinstance(node, (exp.And, exp.Or)):
         visit_predicate(node.this, resolve, out)
         visit_predicate(node.expression, resolve, out)
@@ -121,7 +130,11 @@ def visit_predicate(node: exp.Expression | None, resolve: Resolver, out: _Uses) 
         return
     if isinstance(node, exp.Like):
         column = as_column(node.this)
-        if column is not None and _like_prefix_is_fixed(node):
+        if (
+            column is not None
+            and not node.args.get("negate")
+            and _like_prefix_is_fixed(node)
+        ):
             out.add(resolve(column), "range")
         return
     if isinstance(node, (exp.EQ, exp.GT, exp.GTE, exp.LT, exp.LTE)):
@@ -162,23 +175,46 @@ def _scope_of(select: exp.Select) -> tuple[dict[str, str], list[str]]:
     return aliases, tables
 
 
+Scope = tuple[dict[str, str], list[str]]
+
+
 def _sql_resolver(
-    aliases: dict[str, str], tables: list[str], catalog: Catalog
+    aliases: dict[str, str],
+    tables: list[str],
+    catalog: Catalog,
+    outer: list[Scope] | None = None,
 ) -> Resolver:
+    """Resolve a column in this scope, then in the enclosing scopes (innermost first)."""
+    scopes: list[Scope] = [(aliases, tables), *(outer or [])]
+
     def resolve(column: exp.Column) -> tuple[str, str] | None:
         name = column.name.lower()
         qualifier = column.table.lower()
-        if qualifier:
-            table = aliases.get(qualifier)
-            if table is not None and name in catalog.get(table, ()):
-                return table, name
-            return None
-        owners = {t for t in tables if name in catalog.get(t, ())}
-        if len(owners) == 1:
-            return next(iter(owners)), name
+        for scope_aliases, scope_tables in scopes:
+            if qualifier:
+                table = scope_aliases.get(qualifier)
+                if table is None:
+                    continue  # the alias belongs to an outer SELECT
+                return (table, name) if name in catalog.get(table, ()) else None
+            owners = {t for t in scope_tables if name in catalog.get(t, ())}
+            if len(owners) == 1:
+                return next(iter(owners)), name
+            if owners:  # ambiguous in the innermost scope that has it: never guess
+                return None
         return None
 
     return resolve
+
+
+def _enclosing_scopes(select: exp.Select) -> list[Scope]:
+    """Scopes of the SELECTs around a sub-select, innermost first."""
+    scopes = []
+    node = select.parent
+    while node is not None:
+        if isinstance(node, exp.Select):
+            scopes.append(_scope_of(node))
+        node = node.parent
+    return scopes
 
 
 def extract_from_sql(sql: str, catalog: Catalog) -> list[ColumnUse]:
@@ -187,7 +223,7 @@ def extract_from_sql(sql: str, catalog: Catalog) -> list[ColumnUse]:
     out = _Uses()
     for select in tree.find_all(exp.Select):  # the query and every sub-select
         aliases, tables = _scope_of(select)
-        resolve = _sql_resolver(aliases, tables, catalog)
+        resolve = _sql_resolver(aliases, tables, catalog, _enclosing_scopes(select))
         where = select.args.get("where")
         if where is not None:
             visit_predicate(where.this, resolve, out)
@@ -229,6 +265,65 @@ def _walk(node: dict):
         yield from _walk(child)
 
 
+_SUBPLAN = re.compile(
+    r"\((?:hashed\s+)?(?:SubPlan|InitPlan)\s+\d+\)(?:\.col\d+)?", re.IGNORECASE
+)
+
+
+def _conjuncts(text: str) -> list[str]:
+    """Split a condition at its top-level ANDs, ignoring parentheses and quoted strings.
+
+    PostgreSQL wraps a whole condition in one pair of parentheses, so those are removed first.
+    """
+    text = text.strip()
+    while text.startswith("(") and _closing_paren(text, 0) == len(text) - 1:
+        text = text[1:-1].strip()
+    parts, depth, start, i, quoted = [], 0, 0, 0, False
+    while i < len(text):
+        ch = text[i]
+        if ch == "'":
+            quoted = not quoted
+        elif not quoted:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif depth == 0 and text[i : i + 5].upper() == " AND ":
+                parts.append(text[start:i])
+                start = i + 5
+                i += 5
+                continue
+        i += 1
+    parts.append(text[start:])
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _closing_paren(text: str, start: int) -> int:
+    """Index of the parenthesis that closes text[start], or -1."""
+    depth, quoted = 0, False
+    for i in range(start, len(text)):
+        ch = text[i]
+        if ch == "'":
+            quoted = not quoted
+        elif not quoted and ch == "(":
+            depth += 1
+        elif not quoted and ch == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _plan_conditions(text: str, warnings: list[str]) -> list[exp.Expression]:
+    """The parsed top-level parts of one plan condition; unreadable parts are warned about."""
+    parsed = []
+    for part in _conjuncts(_SUBPLAN.sub("NULL", text)):
+        expression = _parse_expression(part, warnings)
+        if expression is not None:
+            parsed.append(expression)
+    return parsed
+
+
 def _parse_expression(text: str, warnings: list[str]) -> exp.Expression | None:
     try:
         return sqlglot.parse_one(text, read="postgres")
@@ -268,7 +363,8 @@ def extract_from_plan(
         for key in _CONDITION_KEYS:
             text = node.get(key)
             if text:
-                visit_predicate(_parse_expression(text, warnings), resolve, out)
+                for condition in _plan_conditions(text, warnings):
+                    visit_predicate(condition, resolve, out)
         for key, role in (("Group Key", "group"), ("Sort Key", "order")):
             for text in node.get(key) or []:
                 parsed = _parse_expression(_DIRECTION.sub("", text).strip(), warnings)

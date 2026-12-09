@@ -32,11 +32,14 @@ WHERE c.table_schema = %s AND t.table_type = 'BASE TABLE'
 ORDER BY c.table_name, c.ordinal_position
 """
 
-# Plain column indexes only (no expression or partial indexes), key columns in index order.
+# Plain B-tree column indexes only (no hash, GIN, GiST, BRIN, expression or partial indexes),
+# key columns in index order. Only a B-tree makes a B-tree candidate redundant.
 EXISTING_INDEXES_SQL = """
 SELECT c.relname, i.indisunique, array_agg(a.attname ORDER BY k.ord)
 FROM pg_index i
 JOIN pg_class c ON c.oid = i.indrelid
+JOIN pg_class ic ON ic.oid = i.indexrelid
+JOIN pg_am am ON am.oid = ic.relam AND am.amname = 'btree'
 JOIN pg_namespace n ON n.oid = c.relnamespace
 CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
