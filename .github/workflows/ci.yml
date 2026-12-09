@@ -1,0 +1,64 @@
+# Lint, a scale-factor-0.01 smoke run of the pipeline, and the tests, against PostgreSQL 17 with HypoPG.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: querycompass
+          POSTGRES_PASSWORD: ci-only-password  # a throwaway server that lives for one job
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d querycompass"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_PASSWORD: ci-only-password
+      QC_REQUIRE_DB: "1"  # a test skipped because the database is missing counts as a failure
+    steps:
+      - uses: actions/checkout@v5
+
+      # The same additions as db/Dockerfile and docker-compose.yml: HypoPG from the PGDG apt
+      # repository of the official image, and pg_stat_statements preloaded (needs a restart).
+      - name: Add HypoPG and pg_stat_statements to the service
+        env:
+          PG: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG" bash -c "apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql-17-hypopg"
+          docker exec "$PG" psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker exec "$PG" psql -U postgres -c "ALTER SYSTEM SET pg_stat_statements.track = 'all'"
+          docker restart "$PG"
+          for i in $(seq 1 60); do docker exec "$PG" pg_isready -U postgres -d querycompass && break; sleep 1; done
+          docker exec "$PG" psql -U postgres -d querycompass -Atc "SHOW shared_preload_libraries"
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.13"
+          enable-cache: true
+
+      - name: Install dependencies from uv.lock
+        run: uv sync --locked
+
+      - name: Ruff
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Migrate, load TPC-H at SF 0.01 and run the small benchmark
+        run: uv run python scripts/bootstrap.py --no-docker
+
+      - name: Tests
+        run: uv run pytest -rs
