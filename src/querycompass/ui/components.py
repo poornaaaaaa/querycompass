@@ -265,13 +265,18 @@ def header(pages: list) -> None:
         names = list(frame["name"])
         if st.session_state.get("workload_name") not in names:
             st.session_state["workload_name"] = names[0]
-        picker.segmented_control(
-            "Workload",
-            names,
-            key="workload_name",
-            required=True,
-            label_visibility="collapsed",
-        )
+        if len(names) <= 2:  # two names fit side by side; more would be clipped
+            picker.segmented_control(
+                "Workload",
+                names,
+                key="workload_name",
+                required=True,
+                label_visibility="collapsed",
+            )
+        else:
+            picker.selectbox(
+                "Workload", names, key="workload_name", label_visibility="collapsed"
+            )
         chosen = selected_workload()
         stamp = fmt_time(data.freshness(chosen[0])) if chosen else "no data yet"
         fresh.html(

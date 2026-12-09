@@ -94,6 +94,27 @@ def test_workload_without_snapshots_names_the_collector(ui_db):  # noqa: F811
     html = html_of(at)
     assert "No snapshots for fixture_synthetic yet" in html
     assert "querycompass.collector" in html
+    assert (
+        "Snapshots are stored for fixture_tpch" in html
+    )  # points to the workload that has them
+
+
+def test_more_than_two_workloads_use_a_dropdown_instead_of_a_clipped_button_row(
+    ui_db,  # noqa: F811
+    conn,
+):
+    conn.execute(
+        "INSERT INTO qc.workload (name, pg_schema, scale_factor, generator_seed) VALUES ('tpch', 'public', 0.1, 42)"
+    )
+    conn.commit()
+    st.cache_data.clear()
+    at = AppTest.from_file(str(UI / "app.py"), default_timeout=60).run()
+    assert not at.exception
+    assert len(at.get("button_group")) == 0
+    picker = at.selectbox[0]
+    assert picker.options == ["fixture_tpch", "fixture_synthetic", "tpch"]
+    picker.set_value("tpch").run()
+    assert not at.exception and "No snapshots for tpch yet" in html_of(at)
 
 
 def test_app_runs_navigation_and_header(ui_db):  # noqa: F811

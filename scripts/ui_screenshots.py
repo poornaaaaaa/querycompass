@@ -43,10 +43,10 @@ def free_port() -> int:
 
 
 @contextlib.contextmanager
-def database(source: str):
+def database(source: str, dbname: str = "querycompass"):
     """Yield the database name to show; for a fixture, create it and drop it afterwards."""
     if source == "real":
-        yield "querycompass"
+        yield dbname
         return
     admin = psycopg.connect(**migrate.connection_kwargs("postgres"), autocommit=True)
     name = f"{testdata.PREFIX}{uuid.uuid4().hex[:12]}"
@@ -108,6 +108,11 @@ def main(argv: list[str] | None = None) -> int:
         description="Screenshot each dashboard page at 1440x900."
     )
     parser.add_argument("--source", choices=["fixture", "real"], default="fixture")
+    parser.add_argument(
+        "--dbname",
+        default="querycompass",
+        help="with --source real: the database to show (default querycompass); read only",
+    )
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--pages", nargs="+", choices=list(PAGES), default=list(PAGES))
     parser.add_argument("--width", type=int, default=1440)
@@ -119,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     problems: list[str] = []
     with (
-        database(args.source) as dbname,
+        database(args.source, args.dbname) as dbname,
         server(dbname) as port,
         sync_playwright() as pw,
     ):

@@ -61,8 +61,9 @@ def _detail(row: pd.Series) -> None:
     summary = ""
     if plan is None:
         summary = (
-            '<div class="qc-muted">No baseline plan is stored for this query. The collector stores one: '
-            "<code>uv run python -m querycompass.collector</code></div>"
+            '<div class="qc-muted">No baseline plan is stored for this query. The collector stores one '
+            "(<code>uv run python -m querycompass.collector</code>); if it has run, EXPLAIN failed for "
+            "this statement and the collector printed the reason.</div>"
         )
     else:
         nodes = logic.parse_plan(plan["plan_json"])
@@ -143,10 +144,22 @@ def render() -> None:
     workload_id, name = chosen
     frame = data.workload_queries(workload_id)
     if frame.empty:
+        workloads = data.workloads()
+        others = [
+            str(n)
+            for n in workloads.loc[workloads["snapshots"] > 0, "name"]
+            if n != name
+        ]
+        hint = (
+            f" Snapshots are stored for {', '.join(ui.escape(n) for n in others)}: choose it in the header."
+            if others
+            else ""
+        )
         ui.show_empty(
             f"No snapshots for {name} yet",
             "Latency and call counts come from pg_stat_statements snapshots. Run the workload on "
-            "PostgreSQL, then <code>uv run python -m querycompass.collector</code>.",
+            "PostgreSQL, then <code>uv run python -m querycompass.collector</code>."
+            + hint,
         )
         return
     _kpis(workload_id, frame)

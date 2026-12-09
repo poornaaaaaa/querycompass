@@ -91,6 +91,7 @@ def test_fixture_builder_refuses_other_databases():
 def test_workloads_and_counts(ui_db):
     frame = data.workloads()
     assert list(frame["name"]) == ["fixture_tpch", "fixture_synthetic"]
+    assert list(frame["snapshots"]) == [6, 0]
     assert data.query_count(ui_db["workload"]) == 6
     assert data.query_count(ui_db["other_workload"]) == 1
     assert data.freshness(ui_db["workload"]) is not None

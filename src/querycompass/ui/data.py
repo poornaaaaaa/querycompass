@@ -31,8 +31,10 @@ class DataUnavailable(Exception):
 
 
 WORKLOADS_SQL = """
-SELECT workload_id, name, scale_factor::float8 AS scale_factor
-FROM qc.workload ORDER BY workload_id
+SELECT w.workload_id, w.name, w.scale_factor::float8 AS scale_factor,
+       (SELECT count(*) FROM qc.snapshot s JOIN qc.query q ON q.query_id = s.query_id
+         WHERE q.workload_id = w.workload_id) AS snapshots
+FROM qc.workload w ORDER BY w.workload_id
 """
 
 FRESHNESS_SQL = """
