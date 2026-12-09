@@ -140,3 +140,61 @@ def test_main_stops_before_changing_a_database_that_is_not_safe(monkeypatch, cap
     assert bootstrap.main(["--no-docker"]) == 1
     assert calls == []  # not even the migrations ran
     assert "stopped before changing anything" in capsys.readouterr().err
+
+
+def test_summary_shows_each_index_once_on_its_best_query_with_aligned_columns(conn):
+    add_workload(conn, bootstrap.WORKLOAD, 0.01)
+    wid = conn.execute("SELECT workload_id FROM qc.workload").fetchone()[0]
+    q = [
+        conn.execute(
+            "INSERT INTO qc.query (workload_id, template_name, query_text) VALUES (%s, %s, %s)"
+            " RETURNING query_id",
+            (wid, template, f"SELECT {i}"),
+        ).fetchone()[0]
+        for i, template in enumerate(["q6_like", "customer_segment_nation", "q6_like"])
+    ]
+    cands = {}
+    for table, cols in [
+        ("lineitem", ["l_shipdate"]),
+        ("customer", ["c_mktsegment", "c_nationkey"]),
+    ]:
+        cid = conn.execute(
+            "INSERT INTO qc.candidate_index (workload_id, table_name) VALUES (%s, %s) RETURNING candidate_id",
+            (wid, table),
+        ).fetchone()[0]
+        for pos, col in enumerate(cols, start=1):
+            conn.execute(
+                "INSERT INTO qc.candidate_index_column VALUES (%s, %s, %s)",
+                (cid, pos, col),
+            )
+        cands[table] = cid
+    # (query, candidate, ms without, ms with): lineitem helps query 0 by 4x and query 2 by 2x.
+    for query, table, without, with_ in [
+        (q[0], "lineitem", 0.8, 0.2),
+        (q[2], "lineitem", 0.6, 0.3),
+        (q[1], "customer", 0.1234, 0.0098),
+    ]:
+        conn.execute(
+            "INSERT INTO qc.experiment (query_id, candidate_id, status, repeats, seed,"
+            " median_ms_without, median_ms_with, shared_hit_without, shared_read_without,"
+            " shared_hit_with, shared_read_with) VALUES (%s, %s, 'ok', 5, 42, %s, %s, 1, 0, 1, 0)",
+            (query, cands[table], without, with_),
+        )
+
+    text = bootstrap.summary(conn)
+    assert (
+        "3 queries, 2 candidate indexes, 0 baseline scores, 3 measured query-index pairs"
+        in text
+    )
+    rows = [line for line in text.splitlines() if " ms -> " in line]
+    assert len(rows) == 2  # one row per index, not one per query
+    assert (
+        rows[0].lstrip().startswith("customer (c_mktsegment, c_nationkey)")
+    )  # 12.59x first
+    assert (
+        "0.123 ms ->     0.010 ms" in rows[0]
+    )  # three decimals, so tiny times stay readable
+    assert (
+        "lineitem (l_shipdate)" in rows[1] and "4.00x" in rows[1]
+    )  # its best query, not 2x
+    assert rows[0].index(" ms -> ") == rows[1].index(" ms -> ")  # columns line up

@@ -130,17 +130,24 @@ SUMMARY_SQL = """
 WITH cols AS (
     SELECT candidate_id, string_agg(column_name, ', ' ORDER BY position) AS columns
     FROM qc.candidate_index_column GROUP BY candidate_id
+),
+best AS (
+    -- the query each measured candidate helped most, one row per candidate
+    SELECT DISTINCT ON (l.candidate_id)
+           l.candidate_id, q.template_name, e.median_ms_without, e.median_ms_with, l.speedup
+    FROM qc.experiment_label l
+    JOIN qc.experiment e USING (experiment_id)
+    JOIN qc.query q ON q.query_id = l.query_id
+    JOIN qc.workload w ON w.workload_id = q.workload_id
+    WHERE w.name = %s AND w.scale_factor = %s
+    ORDER BY l.candidate_id, l.speedup DESC, l.query_id
 )
-SELECT q.template_name, c.table_name || ' (' || cols.columns || ')' AS index_name,
-       e.median_ms_without, e.median_ms_with, l.speedup
-FROM qc.experiment_label l
-JOIN qc.experiment e USING (experiment_id)
-JOIN qc.query q ON q.query_id = l.query_id
-JOIN qc.workload w ON w.workload_id = q.workload_id
-JOIN qc.candidate_index c ON c.candidate_id = l.candidate_id
-JOIN cols ON cols.candidate_id = l.candidate_id
-WHERE w.name = %s AND w.scale_factor = %s
-ORDER BY l.speedup DESC, q.query_id, c.candidate_id
+SELECT b.template_name, c.table_name || ' (' || cols.columns || ')' AS index_name,
+       b.median_ms_without, b.median_ms_with, b.speedup
+FROM best b
+JOIN qc.candidate_index c ON c.candidate_id = b.candidate_id
+JOIN cols ON cols.candidate_id = b.candidate_id
+ORDER BY b.speedup DESC, b.candidate_id
 LIMIT 5
 """
 
@@ -168,12 +175,19 @@ def summary(conn: psycopg.Connection) -> str:
             f"  {queries} queries, {candidates} candidate indexes, {scores} baseline scores,"
             f" {ok} measured query-index pairs ({failed} timed out or failed)"
         ),
-        "  largest measured speedups (smoke run at SF 0.01, not a result):",
+        (
+            "  largest measured speedup per index, on the query it helped most"
+            " (smoke run at SF 0.01, not a result):"
+        ),
     ]
     rows = conn.execute(SUMMARY_SQL, (WORKLOAD, Decimal(str(SCALE_FACTOR)))).fetchall()
+    if rows:
+        index_w = max(len(r[1]) for r in rows)
+        template_w = max(len(r[0]) for r in rows)
     for template, index_name, without, with_, speedup in rows:
         lines.append(
-            f"    {template:<26} {index_name:<38} {without:8.2f} ms -> {with_:8.2f} ms  {speedup:6.2f}x"
+            f"    {index_name:<{index_w}}  {template:<{template_w}}"
+            f"  {without:9.3f} ms -> {with_:9.3f} ms  {speedup:7.2f}x"
         )
     if not rows:
         lines.append("    none")
