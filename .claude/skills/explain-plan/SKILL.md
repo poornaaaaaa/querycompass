@@ -6,7 +6,7 @@ disable-model-invocation: false
 ---
 
 Run the query in $ARGUMENTS against the Docker database with
-`docker compose exec -T db psql -U postgres -d tpch` using
+`docker compose exec -T db psql -U postgres -d querycompass` using
 EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON). Then, for each node from the leaves up:
 name the node type, estimated vs actual rows (and the ratio), loops, buffers hit/read,
 and say in one sentence why the planner chose it. Finish with: the worst cardinality
