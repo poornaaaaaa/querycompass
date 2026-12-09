@@ -1,9 +1,9 @@
-# QueryCompass evaluation protocol (DRAFT, recommended options adopted, not yet frozen)
+# QueryCompass evaluation protocol (frozen 9 Dec 2026)
 
-Status: draft. All open choices below were settled by taking the recommended option, marked **DECIDED**; the rejected option is kept in brackets so the reasoning stays visible. The page is frozen after one more review and then changes only through a dated note at the bottom. Nothing here contains results; numbers come only from saved runs.
+Status: **frozen on 9 Dec 2026** (see the note at the bottom). All open choices below were settled by taking the recommended option, marked **DECIDED**; the rejected option is kept in brackets so the reasoning stays visible. From now on the page changes only through a dated note at the bottom. Nothing here contains results; numbers come only from saved runs.
 
 ## 1. Environment
-- PostgreSQL 17 in Docker (`postgres:17` image plus HypoPG). Exact version: [FILL] (copy from `SELECT version()` into `docs/environment.md` once the server runs).
+- PostgreSQL 17 in Docker (`postgres:17` image plus HypoPG). Exact version: PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1, aarch64), with HypoPG 1.4.5; the full environment is in `docs/environment.md`.
 - Extensions: `pg_stat_statements`, `hypopg`. Same container image for every run.
 - Data scale: TPC-H SF 0.1 for development, SF 1 for final runs. All headline numbers use SF 1 only.
 - Fixed server settings for all runs (recorded in `docs/environment.md`): `shared_buffers`, `work_mem`, `random_page_cost`, `max_parallel_workers_per_gather`.
@@ -24,21 +24,21 @@ One experiment is one (query, candidate index) pair. The index is built for real
 - Warm cache: run the query once and discard it, then take the timed runs.
 - One query at a time on an otherwise idle machine; the same query text and parameters with and without the index.
 - Run `ANALYZE` after each index build, and check that the plan with the index really uses it (store the plan JSON).
-- Statement timeout: [FILL] seconds. A timeout is stored as a failed experiment, not dropped silently.
+- Statement timeout: 60 seconds (as logged by the label run; see `docs/environment.md`). A timeout is stored as a failed experiment, not dropped silently.
 - **DECIDED: 5 timed repeats** at SF 0.1, so more experiments fit before the Day-12 deadline. 11 repeats are used only to re-check the final candidates at SF 1 (about twice the label time, steadier median).
 - Timing is taken from `EXPLAIN (ANALYZE)` execution time, with the buffer counts from the same run. **Open check:** compare against plain client-side timing on a few queries to confirm the overhead is small.
 
 ## 5. Baselines
 1. **HypoPG what-if:** create the hypothetical index, read the planner's estimated total cost with and without it, and rank candidates by estimated cost reduction.
 2. **Column-frequency heuristic:** rank candidates by how often their columns appear in WHERE, JOIN and ORDER BY clauses across the workload. No cost model.
-3. **Learned model:** LightGBM predicting the primary target from plan and catalog-statistics features (see `docs/explain_notes.md`).
+3. **Learned model:** LightGBM predicting the primary target from plan and catalog-statistics features (see `docs/features.md`; how to read the plans they come from is in `docs/explain_notes.md`).
 4. **Learned model + verifier:** the model's recommendation after clone verification and confidence gating (Week 4).
 
 ## 6. Metrics
 - **Spearman rank correlation** between predicted and measured benefit, computed per query over its candidates, then averaged.
 - **Precision@k:** of the k candidates ranked highest, the share that really have measured speedup above the threshold. **DECIDED: k = 3**, because the selector will pick few indexes per workload. k = 5 is reported in an appendix.
 - **End-to-end workload latency** with the selected index set under a storage budget, compared with no extra indexes. **DECIDED: storage budget is 10% of the database size**, because it forces real trade-offs. 25% is run as a sensitivity check.
-- **Regression rate:** the share of recommended indexes, and of affected queries, that get slower than the threshold. **DECIDED: regression threshold is slower by more than 10%**, since 5% is inside the timing noise of a laptop. The measured noise level is written here once known: [FILL].
+- **Regression rate:** the share of recommended indexes, and of affected queries, that get slower than the threshold. **DECIDED: regression threshold is slower by more than 10%**, since 5% is inside the timing noise of a laptop. Measured noise (the no-index control: the same queries timed twice with no index built): the median per-query difference is 1.4% on the synthetic workload and 2.6% on TPC-H, the 90th percentile 4.7% and 8.6%; 1 of 300 synthetic and 11 of 300 TPC-H queries crossed the 10% threshold with no index at all. The threshold stays at 10%; regression counts on TPC-H should be read against those 11.
 - **Write overhead:** time of a fixed batch of INSERT, UPDATE and DELETE statements on the indexed tables with and without the recommended set, plus the extra index size in MB.
 
 ## 7. Cross-workload split
@@ -49,8 +49,13 @@ One experiment is one (query, candidate index) pair. The index is built for real
 ## 8. Seeds and reproducibility
 - One master seed, **42**, for workload generation, candidate sampling, model training and any shuffling. Every experiment record stores the seed it used.
 - LightGBM runs with fixed `seed`, `deterministic=True` and a fixed thread count.
-- Uncertainty (ensemble or quantile) uses seeds 42 to 46. [FILL] if the final choice differs.
+- Uncertainty uses an ensemble of 5 LightGBM models with seeds 42 to 46 (`ENSEMBLE_SEEDS` in `src/querycompass/model/train.py`).
 - Any number in a report must be re-creatable from a seed, a commit and the stored experiment rows.
 
 ## 9. Known limits (to repeat in the report)
 Single node, B-tree indexes only, read-heavy analytical queries, advisory recommendations only, timing noise from a laptop with Docker, and results that say nothing about other hardware or data. QueryCompass is not claimed as new; Ding 2019, Shi 2022 and RIB 2026 already exist.
+
+## Dated notes
+
+- **9 Dec 2026, frozen.** Frozen after the SF 0.1 development runs (evaluation and first verifier run). The four values left open (exact version, statement timeout, noise level, ensemble seeds) were filled in from those runs and the code; no DECIDED option was changed. Still open: the check in section 4 that `EXPLAIN (ANALYZE)` timing agrees with client-side timing was not done, and is reported as a limitation. The final SF 1 run uses this protocol unchanged, with 11 repeats for the final re-check as section 4 says.
+- **9 Dec 2026, secondary selector added.** An interaction-aware selector (`interaction_greedy` in `src/querycompass/evaluation/selection.py`: only the best chosen index counts per query and table, greedy by added saving) was added after the SF 0.1 results had been seen. Headline results keep the frozen rank-fill selector. `interaction_greedy` results are run with `--selector interaction_greedy`, written to their own folder (`docs/results/interaction_greedy/` by default), and reported as a secondary analysis that was not fixed in advance.
