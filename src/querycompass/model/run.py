@@ -32,6 +32,15 @@ from querycompass.model.data import (
 
 ALGORITHM = "lightgbm_ensemble"
 MODELS_DIR = PROJECT_ROOT / "data" / "models"
+DEFAULT_DBNAME = "querycompass"
+
+
+def models_dir_for(dbname: str) -> Path:
+    """data/models for the development database, data/models/<dbname> for any other one, so a run
+    on a second database (the SF 1 run) never collides with the files of the first."""
+    return MODELS_DIR if dbname == DEFAULT_DBNAME else MODELS_DIR / dbname
+
+
 MODEL_KEY = "lightgbm_ensemble"
 BASELINES = {"hypopg_whatif": whatif.ALGORITHM, "column_frequency": heuristic.ALGORITHM}
 
@@ -245,6 +254,12 @@ def run_split(
     version_tag = tag or default_tag(train_workload, seed)
     if not dry_run:
         _check_free(conn, version_tag)  # fail before the work, not after
+        folder = models_dir / f"{ALGORITHM}__{version_tag}"
+        if folder.exists():
+            raise ModelExists(
+                f"the model folder {folder} exists already (probably from a run on another "
+                "database). Pass a different --models-dir or --tag; nothing was trained or stored."
+            )
     train_data = load_dataset(conn, train_workload, features_dir)
     test_data = load_dataset(conn, test_workload, features_dir)
     report, ensemble = evaluate_split(

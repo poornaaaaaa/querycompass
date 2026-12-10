@@ -28,10 +28,12 @@ from querycompass.model.data import (
 )
 from querycompass.model.run import (
     ALGORITHM,
+    MODELS_DIR,
     ModelExists,
     default_tag,
     evaluate_split,
     json_safe,
+    models_dir_for,
     run_split,
 )
 
@@ -564,6 +566,33 @@ def test_the_reverse_direction_is_its_own_model_trained_on_the_other_workload(
         backward.test_workload == "wl_a"
         and backward.methods["lightgbm_ensemble"]["spearman"] > 0.7
     )
+
+
+def test_a_model_folder_left_by_another_database_is_refused_before_any_work(
+    conn, two, monkeypatch
+):
+    # the SF 1 run: same workload names and seed as the SF 0.1 run, so the same folder name
+    folder = two["models"] / f"{ALGORITHM}__train_wl_a_seed42"
+    folder.mkdir(parents=True)
+    (folder / "member_seed42.txt").write_text("the other database's model\n")
+    monkeypatch.setattr(
+        "querycompass.model.run.evaluate_split",
+        lambda *a, **k: pytest.fail("trained although the folder exists"),
+    )
+    with pytest.raises(ModelExists, match="exists already"):
+        split(conn, two)
+    assert (folder / "member_seed42.txt").read_text() == "the other database's model\n"
+    assert (
+        conn.execute(
+            "SELECT count(*) FROM qc.model_version WHERE algorithm = %s", (ALGORITHM,)
+        ).fetchone()[0]
+        == 0
+    )
+
+
+def test_each_database_gets_its_own_model_folder():
+    assert models_dir_for("querycompass") == MODELS_DIR
+    assert models_dir_for("querycompass_sf1") == MODELS_DIR / "querycompass_sf1"
 
 
 def test_a_second_run_with_the_same_tag_is_refused_before_any_work(conn, two):

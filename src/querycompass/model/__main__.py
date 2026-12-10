@@ -12,13 +12,20 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 import psycopg
 
 from querycompass.migrate import MigrationError, connection_kwargs
 from querycompass.model import metrics, train
 from querycompass.model.data import DataError
-from querycompass.model.run import MODEL_KEY, ModelExists, SplitReport, run_split
+from querycompass.model.run import (
+    MODEL_KEY,
+    ModelExists,
+    SplitReport,
+    models_dir_for,
+    run_split,
+)
 
 COLUMNS = ("spearman", *(f"precision_at_{k}" for k in metrics.KS))
 
@@ -77,8 +84,16 @@ def main(argv: list[str] | None = None) -> int:
         help="measured speedup above this counts as a good index (precision@k)",
     )
     parser.add_argument("--dbname", default="querycompass")
+    parser.add_argument(
+        "--models-dir",
+        type=Path,
+        default=None,
+        help="where the member files go (default data/models, or data/models/<dbname> "
+        "for a database other than querycompass)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="store nothing")
     args = parser.parse_args(argv)
+    models_dir = args.models_dir or models_dir_for(args.dbname)
     try:
         with psycopg.connect(**connection_kwargs(args.dbname)) as conn:
             for train_name, test_name in (
@@ -93,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
                         seed=args.seed,
                         threshold=args.good_speedup,
                         dry_run=args.dry_run,
+                        models_dir=models_dir,
                     )
                 )
     except (DataError, ModelExists, MigrationError, ValueError) as exc:
