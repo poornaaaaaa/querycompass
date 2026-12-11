@@ -69,9 +69,11 @@ def test_proposed_equals_held_back_plus_rejected_plus_shown():
             assert proposed == held + rejected + shown, line
 
 
-def test_no_fill_free_claim_of_the_final_run():
-    """The scale-factor-1 run is not done: the README must say so with [FILL]."""
-    assert "[FILL]" in README
+def test_headline_results_are_the_final_scale_factor_1_run():
+    """The protocol puts headline numbers at SF 1 only, so the README must read the final run."""
+    assert readme_results.RESULTS == ROOT / "docs" / "results_sf1"
+    assert "TPC-H at scale factor 1 " in README and "docs/results_sf1/" in README
+    assert "not done yet" not in README
 
 
 def test_replace_block_refuses_a_readme_without_markers():
