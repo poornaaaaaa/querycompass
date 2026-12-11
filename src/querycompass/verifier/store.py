@@ -17,6 +17,14 @@ import psycopg
 from querycompass.verifier import rollback
 from querycompass.verifier.verify import Proposal, Verification
 
+
+def recommendations_dir_for(dbname: str, base: Path) -> Path:
+    """base for the development database, base/<dbname> for any other one. Recommendation ids are
+    numbered per database, so two databases writing rollback_rec<id>.sql to one folder would
+    overwrite each other's scripts."""
+    return base if dbname == "querycompass" else base / dbname
+
+
 UPSERT = """
 INSERT INTO qc.recommendation
   (candidate_id, method, model_version_id, storage_budget_bytes, rank_no, score, confidence,

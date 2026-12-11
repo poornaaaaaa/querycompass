@@ -41,6 +41,7 @@ from querycompass.model import metrics, train
 from querycompass.model.data import DataError
 from querycompass.verifier.clone import SourceBusy
 from querycompass.verifier.run import verify_direction
+from querycompass.verifier.store import recommendations_dir_for
 from querycompass.verifier.verify import CONFIDENCE_THRESHOLD, TOLERANCE
 
 
@@ -80,7 +81,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--recommendations-dir",
         type=Path,
-        default=PROJECT_ROOT / "data" / "recommendations",
+        default=None,
+        help="rollback scripts; default data/recommendations, or data/recommendations/<dbname> "
+        "for a database other than querycompass",
     )
     parser.add_argument(
         "--selector",
@@ -93,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     args.out_dir = args.out_dir or default_dir(
         PROJECT_ROOT / "docs" / "results", args.selector
+    )
+    args.recommendations_dir = args.recommendations_dir or recommendations_dir_for(
+        args.dbname, PROJECT_ROOT / "data" / "recommendations"
     )
     logging.basicConfig(
         level=logging.INFO,
@@ -149,9 +155,14 @@ def main(argv: list[str] | None = None) -> int:
     pairs = out_dir / "pair_scores.csv"
     if pairs.exists():
         figures.make_all(out_dir / "results.csv", pairs, out_dir)
-    print(
-        f"stored {len(stored)} recommendations with rollback scripts in {args.recommendations_dir}"
-    )
+    if args.selector == selection.RANK_FILL:
+        print(
+            f"stored {len(stored)} recommendations with rollback scripts in {args.recommendations_dir}"
+        )
+    else:
+        print(
+            f"{args.selector} is a secondary analysis: no recommendations were stored"
+        )
     print(f"updated {out_dir / 'results.csv'} ({time.monotonic() - start:.0f}s)")
     return 0
 

@@ -193,6 +193,9 @@ def verify_direction(
     dry_run: bool = False,
     selector: str = selection.RANK_FILL,
 ) -> Outcome:
+    """Verify the learned method's sets for one direction. Recommendations (rows and rollback
+    scripts) are stored only for the frozen rank_fill selector: qc.recommendation has one row per
+    (candidate, method, model, budget), so a secondary selector would overwrite them."""
     out = Outcome()
     # 1. read and decide (connection closed before any clone is made)
     with psycopg.connect(**connection_kwargs(dbname)) as conn:
@@ -256,11 +259,12 @@ def verify_direction(
     with psycopg.connect(**connection_kwargs(dbname)) as conn:
         for pct, (proposals, v) in verifications.items():
             budget_bytes = round(db_bytes * pct / 100.0)
-            out.stored += store.store_recommendations(
-                conn, model_version_id, budget_bytes, proposals, v, d.workload.schema,
-                recommendations_dir / d.test_name,
-            )  # fmt: skip
-            conn.commit()
+            if selector == selection.RANK_FILL:
+                out.stored += store.store_recommendations(
+                    conn, model_version_id, budget_bytes, proposals, v, d.workload.schema,
+                    recommendations_dir / d.test_name,
+                )  # fmt: skip
+                conn.commit()
             out.rows.append(
                 verified_row(
                     conn,

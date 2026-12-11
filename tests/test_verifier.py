@@ -740,3 +740,75 @@ def test_the_command_line_reports_a_missing_workload_instead_of_crashing(
         ]
     )
     assert code == 1 and "not in qc.workload" in capsys.readouterr().err
+
+
+# ---------- where recommendations go, per database and per selector ----------
+
+
+def test_each_database_gets_its_own_rollback_folder(tmp_path):
+    base = tmp_path / "recommendations"
+    assert store.recommendations_dir_for("querycompass", base) == base
+    assert (
+        store.recommendations_dir_for("querycompass_sf1", base)
+        == base / "querycompass_sf1"
+    )
+
+
+def test_the_command_line_sends_another_database_to_its_own_rollback_folder(
+    monkeypatch, tmp_path
+):
+    seen = {}
+
+    def fake_verify(dbname, train_name, test_name, budgets, settings, recommendations_dir,
+                    *args, **kwargs):  # fmt: skip
+        seen[dbname] = (recommendations_dir, kwargs.get("selector"))
+        return vrun.Outcome()
+
+    script = load_script("verify")
+    monkeypatch.setattr(script, "verify_direction", fake_verify)
+    for dbname in ("querycompass", "querycompass_sf1"):
+        argv = ["--workload-a", "a", "--workload-b", "b", "--statement-timeout-s", "5",
+                "--dbname", dbname, "--out-dir", str(tmp_path), "--dry-run"]  # fmt: skip
+        assert script.main(argv) == 0
+    base = PROJECT_ROOT / "data" / "recommendations"
+    assert seen == {
+        "querycompass": (base, "rank_fill"),
+        "querycompass_sf1": (base / "querycompass_sf1", "rank_fill"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("selector", "stored"), [("rank_fill", 1), ("interaction_greedy", 0)]
+)
+def test_only_the_frozen_selector_stores_recommendations(
+    conn, empty_db, direction, monkeypatch, tmp_path, selector, stored
+):
+    direction.train_workload_id = direction.test.workload_id
+    conn.execute(
+        "INSERT INTO qc.model_version (algorithm, version_tag, trained_on_workload_id, seed, "
+        "feature_names, artifact_path) VALUES ('lightgbm_ensemble', 't', %s, 42, '[]', 'x')",
+        (direction.train_workload_id,),
+    )
+    conn.commit()
+    calls = []
+    monkeypatch.setattr(vrun, "prepare_direction", lambda *a, **k: direction)
+    monkeypatch.setattr(vrun.selection, "candidate_sizes", lambda *a: dict.fromkeys(
+        [c.candidate_id for c in direction.workload.candidates], 1))  # fmt: skip
+    monkeypatch.setattr(vrun.selection, "schema_bytes", lambda *a: 100)
+    monkeypatch.setattr(
+        vrun, "verify_set",
+        lambda *a, **k: Verification([], rounds=1),
+    )  # fmt: skip
+    monkeypatch.setattr(vrun, "verified_row", lambda *a, **k: {"method": vrun.VERIFIED})
+    monkeypatch.setattr(vrun.store, "store_recommendations",
+                        lambda *a, **k: calls.append(a) or [])  # fmt: skip
+    out = vrun.verify_direction(
+        empty_db["dbname"],
+        "train_w",
+        "w",
+        (10.0,),
+        SETTINGS,
+        tmp_path,
+        selector=selector,
+    )
+    assert len(calls) == stored and len(out.rows) == 1
