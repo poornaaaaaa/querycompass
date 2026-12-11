@@ -1,0 +1,25 @@
+direction,budget_pct,candidate,confidence,predicted_speedup,status,reason,affected_queries,measured_speedup,worst_query_ratio_on_clone,worst_single_index_label_speedup
+tpch_templates_seed42 -> synthetic_skew_seed42,10,"StoredCandidate(candidate_id=52, table='events', columns=('country', 'created_at'))",0.999522,27.9184,verified,,60,6.66205,0.472251,1.89222
+tpch_templates_seed42 -> synthetic_skew_seed42,10,"StoredCandidate(candidate_id=71, table='products', columns=('category', 'brand'))",0.798684,1.57368,rejected,confidence 0.80 is below the threshold 0.80,60,,,0.922238
+tpch_templates_seed42 -> synthetic_skew_seed42,10,"StoredCandidate(candidate_id=70, table='products', columns=('category',))",0.790528,1.47067,rejected,confidence 0.79 is below the threshold 0.80,60,,,0.854239
+tpch_templates_seed42 -> synthetic_skew_seed42,25,"StoredCandidate(candidate_id=52, table='events', columns=('country', 'created_at'))",0.999522,27.9184,verified,,60,6.43931,0.477777,1.89222
+tpch_templates_seed42 -> synthetic_skew_seed42,25,"StoredCandidate(candidate_id=53, table='events', columns=('created_at',))",0.759429,1.80032,rejected,confidence 0.76 is below the threshold 0.80,180,,,0.83484
+tpch_templates_seed42 -> synthetic_skew_seed42,25,"StoredCandidate(candidate_id=49, table='events', columns=('country',))",0.995622,13.6765,verified,,60,6.43931,0.477777,1.67013
+tpch_templates_seed42 -> synthetic_skew_seed42,25,"StoredCandidate(candidate_id=75, table='users', columns=('country_id',))",0.838236,1.7715,verified,,60,1.16509,0.997998,0.984558
+tpch_templates_seed42 -> synthetic_skew_seed42,25,"StoredCandidate(candidate_id=76, table='users', columns=('country_id', 'segment'))",0.828441,1.91,verified,,60,1.16509,0.997998,1.00065
+tpch_templates_seed42 -> synthetic_skew_seed42,25,"StoredCandidate(candidate_id=79, table='users', columns=('segment',))",0.822363,1.56712,verified,,60,1.16509,0.997998,0.858351
+synthetic_skew_seed42 -> tpch_templates_seed42,10,"StoredCandidate(candidate_id=24, table='lineitem', columns=('l_shipdate',))",0.757311,1.69973,rejected,confidence 0.76 is below the threshold 0.80,125,,,0.850897
+synthetic_skew_seed42 -> tpch_templates_seed42,10,"StoredCandidate(candidate_id=15, table='lineitem', columns=('l_partkey',))",0.765629,22.877,rejected,confidence 0.77 is below the threshold 0.80,49,,,0.673483
+synthetic_skew_seed42 -> tpch_templates_seed42,10,"StoredCandidate(candidate_id=32, table='orders', columns=('o_custkey', 'o_orderdate'))",0.69851,2.82776,rejected,confidence 0.70 is below the threshold 0.80,75,,,0.892692
+synthetic_skew_seed42 -> tpch_templates_seed42,10,"StoredCandidate(candidate_id=35, table='orders', columns=('o_orderdate',))",0.677596,1.3091,rejected,confidence 0.68 is below the threshold 0.80,100,,,0.55092
+synthetic_skew_seed42 -> tpch_templates_seed42,10,"StoredCandidate(candidate_id=31, table='orders', columns=('o_custkey',))",0.626924,2.30245,rejected,confidence 0.63 is below the threshold 0.80,75,,,0.727249
+synthetic_skew_seed42 -> tpch_templates_seed42,10,"StoredCandidate(candidate_id=2, table='customer', columns=('c_mktsegment',))",0.649986,1.17995,rejected,confidence 0.65 is below the threshold 0.80,50,,,0.866545
+synthetic_skew_seed42 -> tpch_templates_seed42,10,"StoredCandidate(candidate_id=7, table='customer', columns=('c_nationkey',))",0.651589,1.23156,rejected,confidence 0.65 is below the threshold 0.80,50,,,1.02764
+synthetic_skew_seed42 -> tpch_templates_seed42,10,"StoredCandidate(candidate_id=42, table='part', columns=('p_size',))",0.88268,2.15941,verified,,25,3.09047,0.475015,1.58633
+synthetic_skew_seed42 -> tpch_templates_seed42,25,"StoredCandidate(candidate_id=24, table='lineitem', columns=('l_shipdate',))",0.757311,1.69973,rejected,confidence 0.76 is below the threshold 0.80,125,,,0.850897
+synthetic_skew_seed42 -> tpch_templates_seed42,25,"StoredCandidate(candidate_id=16, table='lineitem', columns=('l_partkey', 'l_shipdate'))",0.993215,46.7209,verified,,50,1.76902,1.08742,0.691086
+synthetic_skew_seed42 -> tpch_templates_seed42,25,"StoredCandidate(candidate_id=30, table='lineitem', columns=('l_suppkey', 'l_shipmode'))",1,549.021,verified,,25,10126.4,0.00011322,12099.1
+synthetic_skew_seed42 -> tpch_templates_seed42,25,"StoredCandidate(candidate_id=35, table='orders', columns=('o_orderdate',))",0.677596,1.3091,rejected,confidence 0.68 is below the threshold 0.80,100,,,0.55092
+synthetic_skew_seed42 -> tpch_templates_seed42,25,"StoredCandidate(candidate_id=2, table='customer', columns=('c_mktsegment',))",0.649986,1.17995,rejected,confidence 0.65 is below the threshold 0.80,50,,,0.866545
+synthetic_skew_seed42 -> tpch_templates_seed42,25,"StoredCandidate(candidate_id=7, table='customer', columns=('c_nationkey',))",0.651589,1.23156,rejected,confidence 0.65 is below the threshold 0.80,50,,,1.02764
+synthetic_skew_seed42 -> tpch_templates_seed42,25,"StoredCandidate(candidate_id=42, table='part', columns=('p_size',))",0.88268,2.15941,verified,,25,3.22492,0.517308,1.58633
