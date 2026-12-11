@@ -24,9 +24,26 @@ Code: `src/querycompass/model/`. Run: `uv run python -m querycompass.model --wor
 
 ## Where results go
 - `qc.model_version`: one row per trained ensemble (`algorithm = lightgbm_ensemble`, `version_tag = train_<workload>_seed<seed>`, `trained_on_workload_id`, `feature_names`, `hyperparameters`, and `metrics`, the held-out evaluation).
-- `data/models/lightgbm_ensemble__<tag>/`: the 5 model files and `report.json` (same numbers as `metrics`).
+- `data/models/lightgbm_ensemble__<tag>/`: the 5 model files and `report.json` (same numbers as `metrics`). For a database other than `querycompass` the folder is `data/models/<dbname>/lightgbm_ensemble__<tag>/`, so the SF 1 run does not collide with the SF 0.1 model.
 
-Held-out results of the SF 0.1 development runs, copied from `docs/results/results.csv` (ranking metrics do not depend on the budget). The final SF 1 numbers replace these after that run.
+Held-out results of the final run (TPC-H at SF 1), copied from `docs/results_sf1/results.csv` (ranking metrics do not depend on the budget):
+
+| train | test | method | Spearman | P@3 | P@5 |
+|---|---|---|---:|---:|---:|
+| TPC-H | synthetic | LightGBM ensemble | 0.734 | 0.867 | 0.847 |
+| TPC-H | synthetic | LightGBM, no what-if features | 0.611 | 0.782 | 0.791 |
+| TPC-H | synthetic | what-if (HypoPG) | 0.785 | 0.872 | 0.855 |
+| TPC-H | synthetic | heuristic (column frequency) | -0.072 | 0.813 | 0.832 |
+| TPC-H | synthetic | chance | | 0.789 | 0.789 |
+| synthetic | TPC-H | LightGBM ensemble | 0.566 | 0.581 | 0.535 |
+| synthetic | TPC-H | LightGBM, no what-if features | 0.482 | 0.555 | 0.526 |
+| synthetic | TPC-H | what-if (HypoPG) | 0.616 | 0.606 | 0.539 |
+| synthetic | TPC-H | heuristic (column frequency) | -0.123 | 0.506 | 0.520 |
+| synthetic | TPC-H | chance | | 0.512 | 0.512 |
+
+At SF 1 the model ranks below what-if in both directions; the analysis is in `docs/results_sf1/error_analysis.md`.
+
+For comparison, the SF 0.1 development runs (`docs/results/results.csv`):
 
 | train | test | method | Spearman | P@3 | P@5 |
 |---|---|---|---:|---:|---:|

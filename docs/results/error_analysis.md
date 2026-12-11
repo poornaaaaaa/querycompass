@@ -1,5 +1,7 @@
 # Error analysis: where the learned model loses, and what the verifier changes
 
+**Development runs (TPC-H at SF 0.1).** The headline analysis of the final run (TPC-H at SF 1) is in [`../results_sf1/error_analysis.md`](../results_sf1/error_analysis.md). At SF 1 the learned model ranks worse than what-if in both directions, and the composite-index failure described in section 2 below shows up again, with its cause narrowed down.
+
 Sources: `results.csv`, `paired_differences.csv`, `error_by_template.csv`, `error_examples.csv`, `pair_scores.csv`, `verifier_pred_vs_measured.csv` and `verifier_confidence_gate.csv` in this folder, plus the no-index timings in `data/evaluation/endtoend_raw.json`. Everything here is from the SF 0.1 development runs (TPC-H at scale factor 0.1, synthetic workload at row multiplier 1.0, 300 queries each, seed 42, 5 repeats). "A → B" means trained on A, tested on B. Spearman is per query over its candidates, averaged over queries.
 
 ## 1. Summary

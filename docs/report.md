@@ -1,12 +1,12 @@
 # QueryCompass: measuring a learned index advisor for PostgreSQL against the what-if baseline
 
-Report draft, 9 Dec 2026. Results in this draft are from the **SF 0.1 development runs**. The final run at scale factor 1 replaces them; every place that depends on it is marked [FILL].
+Report draft, updated 11 Dec 2026 with the **final run** (TPC-H at scale factor 1, `docs/results_sf1/`). The SF 0.1 development runs (`docs/results/`) are mentioned only for comparison. Still open: related work (needs the literature notes), the references, and the secondary selector, marked [FILL].
 
 ## Abstract
 
 Index selection is a central physical-design task, yet open-source PostgreSQL advisors rely on the optimizer's own what-if cost estimates, which are unreliable when predicates are correlated or data is skewed. Learned estimators of index benefit exist (Ding et al. 2019; Shi et al. 2022; RIB 2026). This project does not propose a new one. It builds QueryCompass, a reproducible PostgreSQL-native advisor that compares a HypoPG what-if baseline, a column-frequency heuristic and a LightGBM ensemble trained on measured speedups, and that verifies recommendations on a database clone before showing them. It evaluates them only across workloads: trained on TPC-H and tested on a skewed synthetic schema, and the reverse.
 
-In the development runs (SF 0.1, 300 queries per workload), the learned model ranked candidates slightly better than what-if in one direction (per-query Spearman 0.784 vs 0.753) and worse in the other (0.732 vs 0.840). End to end, what-if's index set was faster when testing on TPC-H. Confidence gating and clone verification removed every regressing index from the chosen sets, at the cost of smaller sets and less speedup. Final results at SF 1: [FILL].
+In the final run (TPC-H at scale factor 1, 300 queries per workload), the learned model ranked candidates worse than what-if in both directions (per-query Spearman 0.734 vs 0.785, and 0.566 vs 0.616). Its small advantage in one direction at scale factor 0.1 did not hold. Without what-if features it was worse still. End to end, what-if's index set was fastest when testing on TPC-H (1.81x workload speedup at a 10% storage budget). Unverified learned sets made up to 52 affected queries more than 10% slower. With confidence gating and clone verification, no affected query was more than 10% slower in any of the four direction and budget cases, at the cost of smaller sets and, at the larger budget, less speedup. The largest ranking errors of both methods come from one case: composite indexes whose leading column has no predicate.
 
 ## 1. Introduction
 
@@ -31,7 +31,7 @@ Architecture: README, "Architecture". Schema: `docs/er_diagram.md` (normalized t
 3. **Baselines.** What-if: HypoPG hypothetical indexes and the planner's cost reduction. Heuristic: how many queries use the candidate's leading column.
 4. **Labels.** Each candidate is built for real, every affected query is timed without and with it (warm cache, median of 5 runs, buffers recorded), and the index is dropped (`docs/evaluation_protocol.md` sections 3-4).
 5. **Features and model.** 38 features from plans and `pg_stats` (`docs/features.md`); a LightGBM ensemble of 5 seeds predicting log speedup (`docs/model.md`).
-6. **Selection.** One rule for every method: walk the ranking and take what fits a storage budget of 10% of the database (25% as a sensitivity check). Index interactions are not modelled. A secondary selector, `interaction_greedy`, counts only the best chosen index per query and table; it was added after the SF 0.1 results, so its numbers are a secondary analysis: [FILL].
+6. **Selection.** One rule for every method: walk the ranking and take what fits a storage budget of 10% of the database (25% as a sensitivity check). Index interactions are not modelled, and more budget can give a slower set: what-if on TPC-H gives 1.81x at 10% but 1.26x at 25%. A secondary selector, `interaction_greedy`, counts only the best chosen index per query and table; it was added after the SF 0.1 results, so its numbers are a secondary analysis: [FILL].
 7. **Verifier.** Indexes whose ensemble confidence is below 0.80 are held back. The rest are built on a clone made with `CREATE DATABASE … TEMPLATE`, the affected queries are timed, and any index that makes a query more than 10% slower is rejected. Every rollback script is run on the clone (`docs/verifier.md`).
 8. **Dashboard.** A read-only Streamlit app over the `qc` schema (`docs/dashboard_brief.md`).
 
@@ -41,35 +41,57 @@ Architecture: README, "Architecture". Schema: `docs/er_diagram.md` (normalized t
 
 ## 5. Results
 
-The full tables are in the README "Results" section (generated from `docs/results/`). The analysis is in `docs/results/error_analysis.md`. Key numbers of the SF 0.1 runs:
+The full tables are in the README "Results" section (generated from `docs/results_sf1/`). The analysis is in `docs/results_sf1/error_analysis.md`. Setup: TPC-H at SF 1, synthetic at row multiplier 1.0, labels the median of 5 runs, end-to-end and verifier timings the median of 11. Key numbers, with SF 0.1 in brackets:
 
 | | Train TPC-H, test synthetic | Train synthetic, test TPC-H |
 |---|---|---|
-| Spearman: what-if / LightGBM / heuristic | 0.753 / 0.784 / −0.077 | 0.840 / 0.732 / 0.126 |
-| LightGBM minus what-if, Spearman (95% interval) | +0.031 (+0.004 to +0.058) | −0.107 (−0.137 to −0.077) |
-| Workload speedup at 10%: what-if / LightGBM / LightGBM + verifier | 1.23 / 1.23 / 1.21 | 1.96 / 1.60 / 1.00 |
-| Regressing indexes at 10%: LightGBM / LightGBM + verifier | 1 of 3 / 0 of 1 | 4 of 8 / 0 of 1 |
-| Noise control (no index): workload ratio | 0.998 | 0.997 |
+| Spearman: what-if / LightGBM / heuristic | 0.785 / 0.734 / −0.072 (0.753 / 0.784 / −0.077) | 0.616 / 0.566 / −0.123 (0.840 / 0.732 / 0.126) |
+| LightGBM minus what-if, Spearman (95% interval) | −0.051 (−0.086 to −0.015) | −0.050 (−0.104 to +0.003) |
+| LightGBM minus what-if, precision@3 (95% interval) | −0.006 (−0.011 to −0.001) | −0.026 (−0.040 to −0.011) |
+| Workload speedup at 10%: what-if / LightGBM / LightGBM + verifier | 1.25 / 1.25 / 1.27 | 1.81 / 1.39 / 1.43 |
+| Workload speedup at 25%: what-if / LightGBM / LightGBM + verifier | 1.27 / 1.54 / 1.27 | 1.26 / 1.32 / 1.26 |
+| Affected queries >10% slower at 10% and 25%: LightGBM / LightGBM + verifier | 1, 0 / 0, 0 | 22, 52 / 0, 0 |
+| Noise control (no index): workload ratio; queries >10% slower | 1.008; 2 of 300 | 0.993; 8 of 300 |
 
-**RQ1 (what-if against measured).** Partial answer from these runs: what-if ranks well on most templates. It fails where the synthetic schema's correlated columns mislead the planner (`events_date_window`, Spearman 0.117) and where no candidate helps. A systematic answer by data characteristic: [FILL from the SF 1 run].
+**RQ1 (what-if against measured).** Counted over the labelled pairs:
+- **Synthetic workload:** what-if predicts no benefit for 333 of 1,770 pairs, and 36 of those measure above 1.10x (22 of them in `events_date_window`). Of the 1,437 pairs it expects to help, only 1 measures below 0.90x.
+- **TPC-H at SF 1:** what-if predicts no benefit for 706 of 1,465 pairs, and 112 of those measure above 1.10x (`lineitem_shipdate_range` 36, `orders_date_range` 27, `q3_like` 18). Of the 759 pairs it expects to help, 43 measure below 0.90x, 32 of them in `lineitem_suppkey_flag`.
+- **So the main disagreement is missed benefit, not false benefit.** The largest missed cases are date-range queries where a composite led by a grouped column helps. When the query reads no other column, `events(status, created_at)` measures 9.97x while what-if gives 0. A likely reason is an index-only scan; that is a hypothesis.
+- **Not answered:** the project did not measure disagreement as a function of skew, correlation or selectivity, so the "under what data characteristics" part is answered only at the level of templates.
 
-**RQ2 (learned against what-if).** Not overall. The model wins slightly in one direction and loses in the other. Without the what-if features it is worse in both, so it depends on the what-if estimate. Its clearest failure is ranking composite indexes led by a low-cardinality grouping column above the single-column index that works (`error_analysis.md` section 2).
+**RQ2 (learned against what-if).** No. At SF 1 the model ranks worse in both directions: one Spearman interval excludes zero, and both precision@3 intervals do. Without the what-if features it is worse again (Spearman −0.123 and −0.084), so most of its skill comes from the what-if estimate it was meant to correct. The largest differences between the two are in the same kind of candidate, the composites whose leading column has no predicate:
+- **What-if** always gives them 0.
+- **The model** always gives them a large benefit.
+- **Who is right depends on the template.** In `orders_date_range` the model is right (Spearman 0.980 against what-if's −0.034). In `q14_like` and `lineitem_shipdate_range` it is wrong (0.140 and 0.190 against 0.871 and 0.616).
+- **Missing feature.** None of the features says whether a candidate covers every column the query reads.
 
-**RQ3 (verification).** Yes for regressions among the chosen indexes: with the verifier, no chosen index regressed in any of the four direction and budget cases. The cost is speedup, for example 1.00 instead of 1.60 at 10% when testing on TPC-H. The confidence gate alone is not enough: on TPC-H, 17 to 21% of candidates above the 0.80 threshold still regress.
+**RQ3 (verification).** Yes, for regressions of the queries the shown indexes affect:
+- **With the verifier:** no affected query was more than 10% slower in any of the four cases.
+- **Without it:** 22 and 52 such queries on TPC-H.
+- **Cost:** speedup at 25% (1.27 instead of 1.54 on synthetic, 1.26 instead of 1.32 on TPC-H). At 10% the single verified index was slightly faster than the full learned set in both directions.
+- **Two qualifications.** First, in two cases the shown set contains an index that slows some query when built alone; it passed because the set was measured together. Second, the confidence gate alone is not enough: on TPC-H, 22 to 25% of candidates above the 0.80 threshold regress in the labels.
 
 ## 6. Discussion
 
-- The learned model's value here is modest, and it depends on the what-if feature it was meant to correct. The honest reading is that, on these two workloads, a careful what-if baseline plus measured verification gives most of the benefit.
+- The learned model did not beat the what-if baseline at the final scale, and it depends on the what-if feature it was meant to correct. On these two workloads, a careful what-if baseline plus measured verification gives most of the benefit.
+- The scale change mattered: from SF 0.1 to SF 1, what-if's Spearman on TPC-H fell from 0.840 to 0.616, and the model's lead on synthetic turned into a deficit. Results at one scale did not predict the other, which is a reason to report both.
+- Both methods fail on the same structural case, and they fail in opposite directions. Telling whether a composite index covers the query looks like the cheapest improvement for either method.
 - The verifier is the part that changes outcomes: it turns "the model thinks this helps" into "this was measured not to hurt the workload's queries". That is the same lesson as the Azure deployment (Das et al. 2019).
-- Prediction scale matters even when ranking is right: overestimates of about 2x on the synthetic workload move budget between indexes, because the selector weighs predicted speedups.
+- Prediction size matters even when the ranking is right. On synthetic most predictions are too high (78 to 84% of the clone queries); on TPC-H at 25% some are a factor of about 19 too low. Size errors move budget between indexes, because the selector adds up predicted savings.
 
 ## 7. Limitations
 
-The README "Limitations" section and `docs/evaluation_protocol.md` section 9: two workloads, one laptop, B-tree only, the headline selector ignores index interactions (the interaction-aware one is secondary and not fixed in advance), timing noise (median 1.4-2.6% per query; 11 of 300 TPC-H queries moved more than 10% with no index), the EXPLAIN-versus-client timing check not done, and SF 0.1 only until the final run.
+The README "Limitations" section and `docs/evaluation_protocol.md` section 9: two workloads, one laptop, B-tree only, the headline selector ignores index interactions (the interaction-aware one is secondary and not fixed in advance), timing noise (at SF 1, median 0.9-1.7% per query; 8 of 300 TPC-H queries moved more than 10% with no index), the EXPLAIN-versus-client timing check not done, only TPC-H changed scale (the synthetic workload kept row multiplier 1.0), 10 TPC-H label pairs timed out at 60 s, and two `pytest` runs overlapped part of the timed SF 1 verifier run.
 
 ## 8. Conclusion
 
-[FILL after the SF 1 run: one paragraph answering RQ1-RQ3 with the final numbers, including where the learned model does not help.]
+QueryCompass shows that a learned benefit model and the planner's what-if estimate can be compared reproducibly inside PostgreSQL, with measured labels and a cross-workload split.
+
+- **RQ1.** In the final run, what-if's main error was missing benefit: 112 of the 706 TPC-H pairs it scored as useless measured above 1.10x, concentrated in date-range queries served by covering composite indexes.
+- **RQ2.** The LightGBM model did not fix this. It ranked worse than what-if in both directions (Spearman 0.734 vs 0.785 and 0.566 vs 0.616), and it leaned on the what-if feature.
+- **RQ3.** What did change outcomes was measurement. Verifying the proposed set on a clone removed every measured regression of the affected queries (52 of 275 without it in the worst case), at the cost of some speedup at the larger budget.
+
+The next step suggested by the error analysis is a feature, not a bigger model: whether a candidate index covers every column the query reads.
 
 ## References
 
