@@ -240,11 +240,16 @@ def test_scripts_are_written_under_the_given_name(tmp_path):
 # ---------- the clone (a real CREATE DATABASE ... TEMPLATE) ----------
 
 
-def clones_left(empty_db) -> int:
+def clones_left(empty_db) -> set[str]:
+    """Names of the clone databases on the server. Tests compare with the names that existed when
+    they started, so a clone held by a real verify run on the same server is not counted."""
     with psycopg.connect(**connection_kwargs("postgres"), autocommit=True) as admin:
-        return admin.execute(
-            "SELECT count(*) FROM pg_database WHERE datname LIKE 'qc_clone_%'"
-        ).fetchone()[0]
+        return {
+            r[0]
+            for r in admin.execute(
+                "SELECT datname FROM pg_database WHERE datname LIKE 'qc_clone_%'"
+            )
+        }
 
 
 @pytest.fixture
@@ -276,14 +281,14 @@ def test_the_clone_has_the_data_changes_only_the_clone_and_is_dropped_afterwards
             ).fetchone()[0]
             == 0
         )
-    assert clones_left(empty_db) == before
+    assert not clones_left(empty_db) - before
 
 
 def test_the_clone_is_dropped_even_when_the_work_inside_fails(source, empty_db):
     before = clones_left(empty_db)
     with pytest.raises(RuntimeError, match="boom"), clone.database_clone(source):
         raise RuntimeError("boom")
-    assert clones_left(empty_db) == before
+    assert not clones_left(empty_db) - before
 
 
 def test_a_source_with_another_session_is_refused_and_nothing_is_left_behind(
@@ -296,7 +301,7 @@ def test_a_source_with_another_session_is_refused_and_nothing_is_left_behind(
         clone.database_clone(source),
     ):
         pass  # pragma: no cover
-    assert clones_left(empty_db) == before
+    assert not clones_left(empty_db) - before
 
 
 # ---------- the verification loop ----------
@@ -347,12 +352,13 @@ def test_a_low_confidence_index_is_rejected_without_making_a_clone(
         and result.rounds == 0
         and result.rollback_checked is None
     )
-    assert result.rejected_by_confidence == 1 and clones_left(empty_db) == before
+    assert result.rejected_by_confidence == 1 and not clones_left(empty_db) - before
 
 
 def test_a_confident_index_that_helps_is_built_on_the_clone_measured_and_its_rollback_checked(
     source, empty_db, small_workload
 ):
+    before = clones_left(empty_db)
     good = proposal(1, "a", 1, mean_log=math.log(20.0))
     result = verify.verify_set(
         [good], small_workload, source, SETTINGS, residual_sd=0.3
@@ -361,7 +367,10 @@ def test_a_confident_index_that_helps_is_built_on_the_clone_measured_and_its_rol
     assert v.status == "verified" and v.shown and result.shown == [1]
     assert v.confidence > 0.9 and v.measured_speedup > 1.0 and v.worst_query_ratio < 1.0
     assert result.rounds == 1 and result.rollback_checked is True
-    assert result.clone_name.startswith(clone.PREFIX) and clones_left(empty_db) == 0
+    assert (
+        result.clone_name.startswith(clone.PREFIX)
+        and not clones_left(empty_db) - before
+    )
     assert [r["query_id"] for r in result.comparison] == [1] and result.summary[
         "queries"
     ] == 1
@@ -377,6 +386,7 @@ def test_a_confident_index_that_helps_is_built_on_the_clone_measured_and_its_rol
 def test_a_regression_rejects_the_index_its_plan_used_and_the_rest_is_measured_again(
     source, empty_db, small_workload, monkeypatch
 ):
+    before = clones_left(empty_db)
     rounds = []
 
     def fake_time_all(conn, queries, settings):
@@ -417,12 +427,13 @@ def test_a_regression_rejects_the_index_its_plan_used_and_the_rest_is_measured_a
         and result.rollback_checked is True
     )
     assert rounds[2] == [1]  # round 2 only has query 1 left to measure
-    assert clones_left(empty_db) == 0
+    assert not clones_left(empty_db) - before
 
 
 def test_when_every_index_regresses_nothing_is_shown_and_there_is_nothing_to_roll_back(
     source, empty_db, small_workload, monkeypatch
 ):
+    before = clones_left(empty_db)
     calls = []
 
     def always_slower(conn, queries, settings):
@@ -452,17 +463,18 @@ def test_when_every_index_regresses_nothing_is_shown_and_there_is_nothing_to_rol
         v.status == "rejected" and v.reason.startswith("measured")
         for v in result.verdicts
     )
-    assert clones_left(empty_db) == 0
+    assert not clones_left(empty_db) - before
 
 
 def test_a_busy_source_stops_the_verification_with_a_clear_error(
     source, empty_db, small_workload
 ):
+    before = clones_left(empty_db)
     with psycopg.connect(**empty_db), pytest.raises(clone.SourceBusy):
         verify.verify_set(
             [proposal(1, "a", 1, math.log(20.0))], small_workload, source, SETTINGS, 0.3
         )
-    assert clones_left(empty_db) == 0
+    assert not clones_left(empty_db) - before
 
 
 # ---------- storing recommendations and their scripts ----------
