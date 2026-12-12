@@ -6,6 +6,8 @@ Setup: TPC-H templates on TPC-H at SF 1, and the synthetic schema at row multipl
 
 ## 1. Summary
 
+**Read section 6b first:** at SF 1 the end-to-end timings for the TPC-H test workload turned out to be unstable (each query's no-index time varies by about 2x between measurements). The TPC-H end-to-end numbers below are reported as measured, but they are not reliable for comparing methods. The ranking results and the synthetic test workload are not affected in the same way.
+
 - **At SF 1 the learned model ranks worse than what-if in both directions.**
   - TPC-H → synthetic: Spearman 0.734 vs 0.785. Difference −0.051, 95% interval −0.086 to −0.015.
   - Synthetic → TPC-H: Spearman 0.566 vs 0.616. Difference −0.050, interval −0.104 to +0.003, so this one is not clearly different from zero.
@@ -133,9 +135,34 @@ The no-index control timed the same 300 queries twice with nothing built:
 
 The verified sets' 7, 0, 7 and 2 queries more than 10% slower across the whole workload are all outside the affected queries, and are at the control's level.
 
+## 6b. The TPC-H end-to-end timings at SF 1 are unstable
+
+Found on 13 Dec 2026, when the secondary selector run (section 7) measured the same index set again. Every end-to-end set times all 300 queries once without and once with its indexes. A query's time **without** any index should therefore be about the same in every set, and the table checks exactly that:
+
+| Run | Test workload | Median of (slowest / fastest no-index time) per query, across the sets | Workload no-index total, across the sets |
+|---|---|---:|---:|
+| SF 0.1 development | synthetic | 1.05 | 1,610 to 1,655 ms |
+| SF 0.1 development | TPC-H | 1.10 | 4,830 to 5,175 ms |
+| SF 1, this folder | synthetic | 1.09 | 3,173 to 3,354 ms |
+| SF 1, this folder | **TPC-H** | **2.08** | **82,785 to 166,608 ms** |
+| SF 1, interaction_greedy | synthetic | 1.05 | 3,096 to 3,165 ms |
+| SF 1, interaction_greedy | **TPC-H** | **2.17** | **73,910 to 143,300 ms** |
+
+(Source: the `without_ms` values in `data/evaluation*/endtoend_raw.json`.)
+
+- **What it means.** At SF 1, a TPC-H query's no-index time typically differs by a factor of about 2 between measurements. The two halves of one set's comparison are close in time, which is why the no-index control still came out near 1.0. But identical sets do not reproduce: the what-if set at 10% on TPC-H measured **1.81x** here and **1.16x** in the secondary run, with exactly the same three indexes. Other identical sets did reproduce (what-if at 25% on TPC-H: 1.260 both times; the verified set at 10% on synthetic: 1.272 and 1.273).
+- **Consequence.** The end-to-end numbers for the **TPC-H test workload** in section 5 and in the README are not reliable for comparing methods. That covers the workload speedups and the counts of affected queries more than 10% slower, with and without the verifier. The synthetic test workload is not affected. The ranking metrics (sections 2 to 4) come from the labels, which time each pair without and with the index back to back, five times. They are less exposed, but they were not checked for this.
+- **Likely cause (a hypothesis).** The TPC-H tables take 1.47 GB, and PostgreSQL's own cache is 128 MB, so a "warm" run depends on the operating system's file cache inside the Docker VM. The VM has 8 GB, but when checked on 13 Dec only 412 MB was cached. Docker Desktop seems to hand idle memory back to macOS, which empties that cache, so some runs read from disk and others don't. The 21 MB synthetic schema always fits, and it is stable.
+- **Not the cause on its own: Mac sleep.** The Mac slept briefly many times during the runs: 37 naps and about 1 minute in total during the main SF 1 evaluation, about 6 minutes during the 33-hour secondary evaluation. Four of the statement timeouts came right after a sleep began. That explains some failed queries, but not a factor of 2 across hundreds of queries.
+- **What would fix it** (not done; it changes the protocol's settings, so it needs a decision):
+  - keep the data in PostgreSQL's own cache (for example `shared_buffers` of 2 GB, plus `pg_prewarm` before every timed block), or check the buffer counts and repeat any block that read from disk;
+  - prevent sleep during runs (`caffeinate -i` in front of each command);
+  - then repeat the TPC-H-test evaluation and verifier runs.
+
 ## 7. Caveats
 
-- **Selector.** These are rank-fill results (the frozen protocol). Note that what-if at 25% on TPC-H is slower than at 10% (1.26x vs 1.81x): with more budget, rank fill takes large composite indexes first and leaves out ones that helped. The interaction-aware selector has not been measured at SF 1: [FILL].
+- **Selector.** These are rank-fill results (the frozen protocol). Note that what-if at 25% on TPC-H is slower than at 10% (1.26x vs 1.81x): with more budget, rank fill takes large composite indexes first and leaves out ones that helped. The interaction-aware selector was measured as a secondary analysis on 12 Dec: see `interaction_greedy/README.md` in this folder.
+- **Unstable TPC-H timings at SF 1.** See section 6b. The end-to-end and verifier numbers for the TPC-H test workload cannot be used to compare methods.
 - **Interference.** Two full `pytest` runs, about 50 s each, overlapped the timed verifier run on the same database server. The verifier timings from those minutes may be noisier than the control suggests. The run was not repeated.
 - **Synthetic scale.** The synthetic workload uses the same row multiplier (1.0) at SF 1 as in development; only TPC-H changed scale.
 - **Timeouts.** 10 TPC-H label pairs timed out at 60 s. They are not in the labels.

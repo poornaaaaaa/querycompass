@@ -123,7 +123,7 @@ From the no-index control (the same 300 queries timed twice, nothing built): the
 
 ## 7. Caveats
 
-- **Selector.** Every method uses the same plain rule (walk the ranking, take what fits the budget; `src/querycompass/evaluation/selection.py`). It does not model index interactions, so two overlapping indexes can both be taken. An interaction-aware greedy was added afterwards (`--selector interaction_greedy`, a secondary analysis). A dry run on these workloads picks different sets (for example 2 instead of 3 what-if indexes at 10% on synthetic), but those sets have not been measured yet: [FILL].
+- **Selector.** Every method uses the same plain rule (walk the ranking, take what fits the budget; `src/querycompass/evaluation/selection.py`). It does not model index interactions, so two overlapping indexes can both be taken. An interaction-aware greedy was added afterwards (`--selector interaction_greedy`, a secondary analysis). A dry run on these workloads picks different sets (for example 2 instead of 3 what-if indexes at 10% on synthetic), and it was measured at SF 1 only (`docs/results_sf1/interaction_greedy/`).
 - **Fixed in advance.** The confidence threshold (0.80), the tolerance (10%), the regression threshold (10%) and the "good" threshold for precision (above 1.10) were not tuned on the test workloads.
 - **Interference during timing.** For part of the timed evaluation run, a package installation (`uv add --dev playwright`) ran on the same machine. Timings from that window may be noisier than the control suggests. The run was not repeated.
 - **Scale.** All of this is SF 0.1 on one laptop. The final SF 1 run may change any number here; this page must be regenerated from its files after that run.

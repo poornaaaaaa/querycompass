@@ -1,6 +1,6 @@
 # QueryCompass: measuring a learned index advisor for PostgreSQL against the what-if baseline
 
-Report draft, updated 11 Dec 2026 with the **final run** (TPC-H at scale factor 1, `docs/results_sf1/`). The SF 0.1 development runs (`docs/results/`) are mentioned only for comparison. Still open: related work (needs the literature notes), the references, and the secondary selector, marked [FILL].
+Report draft, updated 11 Dec 2026 with the **final run** (TPC-H at scale factor 1, `docs/results_sf1/`). The SF 0.1 development runs (`docs/results/`) are mentioned only for comparison. Still open: related work (needs the literature notes) and the references. **Important:** the TPC-H end-to-end timings at SF 1 turned out to be unstable (section 5, "Measurement reliability"), so the TPC-H end-to-end numbers here are reported as measured but are not reliable for comparing methods.
 
 ## Abstract
 
@@ -31,7 +31,7 @@ Architecture: README, "Architecture". Schema: `docs/er_diagram.md` (normalized t
 3. **Baselines.** What-if: HypoPG hypothetical indexes and the planner's cost reduction. Heuristic: how many queries use the candidate's leading column.
 4. **Labels.** Each candidate is built for real, every affected query is timed without and with it (warm cache, median of 5 runs, buffers recorded), and the index is dropped (`docs/evaluation_protocol.md` sections 3-4).
 5. **Features and model.** 38 features from plans and `pg_stats` (`docs/features.md`); a LightGBM ensemble of 5 seeds predicting log speedup (`docs/model.md`).
-6. **Selection.** One rule for every method: walk the ranking and take what fits a storage budget of 10% of the database (25% as a sensitivity check). Index interactions are not modelled, and more budget can give a slower set: what-if on TPC-H gives 1.81x at 10% but 1.26x at 25%. A secondary selector, `interaction_greedy`, counts only the best chosen index per query and table; it was added after the SF 0.1 results, so its numbers are a secondary analysis: [FILL].
+6. **Selection.** One rule for every method: walk the ranking and take what fits a storage budget of 10% of the database (25% as a sensitivity check). Index interactions are not modelled, and more budget can give a slower set: what-if on TPC-H gives 1.81x at 10% but 1.26x at 25%. A secondary selector, `interaction_greedy`, counts only the best chosen index per query and table; it was added after the SF 0.1 results, so its numbers are a secondary analysis (`docs/results_sf1/interaction_greedy/README.md`). On the synthetic test workload it gave the same or a faster set than rank fill for every method, apart from one identical set whose two measurements differ by 4%. For example, the learned set at 25% gave 1.70x instead of 1.54x, and the verified set at 25% 1.57x instead of 1.27x. On TPC-H its numbers cannot be compared, for the reason in section 5.
 7. **Verifier.** Indexes whose ensemble confidence is below 0.80 are held back. The rest are built on a clone made with `CREATE DATABASE … TEMPLATE`, the affected queries are timed, and any index that makes a query more than 10% slower is rejected. Every rollback script is run on the clone (`docs/verifier.md`).
 8. **Dashboard.** A read-only Streamlit app over the `qc` schema (`docs/dashboard_brief.md`).
 
@@ -53,6 +53,8 @@ The full tables are in the README "Results" section (generated from `docs/result
 | Affected queries >10% slower at 10% and 25%: LightGBM / LightGBM + verifier | 1, 0 / 0, 0 | 22, 52 / 0, 0 |
 | Noise control (no index): workload ratio; queries >10% slower | 1.008; 2 of 300 | 0.993; 8 of 300 |
 
+**Measurement reliability.** At SF 1, each TPC-H query's no-index time varies by about 2x between end-to-end sets (median ratio 2.08), against 1.05 to 1.10 for synthetic and for SF 0.1. The same what-if index set on TPC-H measured 1.81x in the main run and 1.16x in the secondary run. The likely cause is that the 1.47 GB of TPC-H data does not stay cached in the Docker VM; this is a hypothesis. So the TPC-H end-to-end rows of the table above, and the TPC-H parts of RQ3, are not reliable for comparing methods. The ranking results come from labels timed back to back and are less exposed, but they were not checked. The fix would be to keep the data in PostgreSQL's own cache, prevent sleep, and repeat the TPC-H-test runs. That has not been done (`docs/results_sf1/error_analysis.md`, section 6b).
+
 **RQ1 (what-if against measured).** Counted over the labelled pairs:
 - **Synthetic workload:** what-if predicts no benefit for 333 of 1,770 pairs, and 36 of those measure above 1.10x (22 of them in `events_date_window`). Of the 1,437 pairs it expects to help, only 1 measures below 0.90x.
 - **TPC-H at SF 1:** what-if predicts no benefit for 706 of 1,465 pairs, and 112 of those measure above 1.10x (`lineitem_shipdate_range` 36, `orders_date_range` 27, `q3_like` 18). Of the 759 pairs it expects to help, 43 measure below 0.90x, 32 of them in `lineitem_suppkey_flag`.
@@ -67,7 +69,7 @@ The full tables are in the README "Results" section (generated from `docs/result
 
 **RQ3 (verification).** Yes, for regressions of the queries the shown indexes affect:
 - **With the verifier:** no affected query was more than 10% slower in any of the four cases.
-- **Without it:** 22 and 52 such queries on TPC-H.
+- **Without it:** 22 and 52 such queries on TPC-H. Because of the unstable TPC-H timings, these TPC-H counts are not reliable; the synthetic cases are.
 - **Cost:** speedup at 25% (1.27 instead of 1.54 on synthetic, 1.26 instead of 1.32 on TPC-H). At 10% the single verified index was slightly faster than the full learned set in both directions.
 - **Two qualifications.** First, in two cases the shown set contains an index that slows some query when built alone; it passed because the set was measured together. Second, the confidence gate alone is not enough: on TPC-H, 22 to 25% of candidates above the 0.80 threshold regress in the labels.
 
@@ -81,7 +83,7 @@ The full tables are in the README "Results" section (generated from `docs/result
 
 ## 7. Limitations
 
-The README "Limitations" section and `docs/evaluation_protocol.md` section 9: two workloads, one laptop, B-tree only, the headline selector ignores index interactions (the interaction-aware one is secondary and not fixed in advance), timing noise (at SF 1, median 0.9-1.7% per query; 8 of 300 TPC-H queries moved more than 10% with no index), the EXPLAIN-versus-client timing check not done, only TPC-H changed scale (the synthetic workload kept row multiplier 1.0), 10 TPC-H label pairs timed out at 60 s, and two `pytest` runs overlapped part of the timed SF 1 verifier run.
+The README "Limitations" section and `docs/evaluation_protocol.md` section 9: two workloads, one laptop, B-tree only, the headline selector ignores index interactions (the interaction-aware one is secondary and not fixed in advance), timing noise (at SF 1, median 0.9-1.7% per query; 8 of 300 TPC-H queries moved more than 10% with no index), the EXPLAIN-versus-client timing check not done, unstable TPC-H end-to-end timings at SF 1 (a query's no-index time varies by about 2x between sets), only TPC-H changed scale (the synthetic workload kept row multiplier 1.0), 10 TPC-H label pairs timed out at 60 s, and two `pytest` runs overlapped part of the timed SF 1 verifier run.
 
 ## 8. Conclusion
 
@@ -89,7 +91,7 @@ QueryCompass shows that a learned benefit model and the planner's what-if estima
 
 - **RQ1.** In the final run, what-if's main error was missing benefit: 112 of the 706 TPC-H pairs it scored as useless measured above 1.10x, concentrated in date-range queries served by covering composite indexes.
 - **RQ2.** The LightGBM model did not fix this. It ranked worse than what-if in both directions (Spearman 0.734 vs 0.785 and 0.566 vs 0.616), and it leaned on the what-if feature.
-- **RQ3.** What did change outcomes was measurement. Verifying the proposed set on a clone removed every measured regression of the affected queries (52 of 275 without it in the worst case), at the cost of some speedup at the larger budget.
+- **RQ3.** What did change outcomes was measurement. On the synthetic test workload, verifying the proposed set on a clone removed every measured regression of the affected queries, at the cost of some speedup at the larger budget. On TPC-H the same pattern was measured (52 of 275 affected queries slower without the verifier, none with it), but those timings are unstable at SF 1 and need to be repeated before they count.
 
 The next step suggested by the error analysis is a feature, not a bigger model: whether a candidate index covers every column the query reads.
 
