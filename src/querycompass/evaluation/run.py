@@ -216,6 +216,9 @@ def evaluate_direction(
                 "index_bytes": m.index_bytes,
                 "without_ms": m.without_ms,
                 "with_ms": m.with_ms,
+                "without_read_blocks": m.without_read,
+                "with_read_blocks": m.with_read,
+                "prewarm": settings.prewarm,
             }
         return cache[key]
 

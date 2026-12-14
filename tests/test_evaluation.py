@@ -354,6 +354,35 @@ def test_measure_set_times_every_query_twice_builds_the_index_and_drops_it(conn,
     assert endtoend.summarise(m, small.queries)["queries_failed"] == 0
 
 
+def test_measure_set_keeps_the_disk_reads_of_every_query(conn, small):
+    with timing_session(conn, small, SETTINGS):
+        m = endtoend.measure_set(conn, small, [cand(1)], SETTINGS)
+    assert set(m.without_read) == set(m.with_read) == {1, 2}
+    assert all(isinstance(v, int) and v >= 0 for v in m.without_read.values())
+
+
+def test_with_prewarm_the_schema_is_loaded_before_both_passes(conn, small, monkeypatch):
+    seen = []
+
+    def fake_prewarm(c, schema):
+        seen.append((schema, sorted(label_indexes(c))))
+
+    monkeypatch.setattr(endtoend.prewarm, "prewarm_schema", fake_prewarm)
+    warm = Settings(repeats=1, statement_timeout_s=30, burn_in_s=0.0, prewarm=True)
+    with timing_session(conn, small, warm):
+        endtoend.measure_set(conn, small, [cand(1)], warm)
+    # before the "without" pass (no index yet), then again with the new index built
+    assert seen == [("ev", []), ("ev", ["qc_label_1"])]
+
+
+def test_without_prewarm_nothing_is_loaded(conn, small, monkeypatch):
+    monkeypatch.setattr(
+        endtoend.prewarm, "prewarm_schema", lambda *a: pytest.fail("prewarmed")
+    )
+    with timing_session(conn, small, SETTINGS):
+        endtoend.measure_set(conn, small, [], SETTINGS)
+
+
 def test_the_empty_set_builds_nothing_and_still_times_both_passes(conn, small):
     with timing_session(conn, small, SETTINGS):
         m = endtoend.measure_set(conn, small, [], SETTINGS)
@@ -375,11 +404,11 @@ def test_a_failure_in_the_with_pass_still_drops_the_index(conn, small, monkeypat
     real = endtoend.time_queries
     calls = []
 
-    def flaky(c, qs, settings):
+    def flaky(c, qs, settings, reads=None):
         calls.append(1)
         if len(calls) == 2:
             raise RuntimeError("boom")
-        return real(c, qs, settings)
+        return real(c, qs, settings, reads)
 
     monkeypatch.setattr(endtoend, "time_queries", flaky)
     with (

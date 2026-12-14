@@ -31,6 +31,7 @@ from psycopg import sql
 
 from querycompass.baselines.common import QueryInfo, StoredCandidate, WorkloadInfo
 from querycompass.evaluation.session import timing_session
+from querycompass.labels import prewarm
 from querycompass.labels.measure import Timing, measure_query, plan_uses_index
 from querycompass.labels.run import Settings
 from querycompass.model import metrics
@@ -273,9 +274,13 @@ def verify_set(
                     for qid, q in queries.items()
                     if any(qid in applicable[c] for c in alive)
                 ]
+                if settings.prewarm:
+                    prewarm.prewarm_schema(conn, workload.schema)
                 final_without = time_all(conn, affected, settings)
                 build_set(conn, workload.schema, chosen)
                 try:
+                    if settings.prewarm:  # the clone's schema, now with the new indexes
+                        prewarm.prewarm_schema(conn, workload.schema)
                     final_with = time_all(conn, affected, settings)
                     bad = {
                         q.query_id for q in affected

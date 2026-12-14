@@ -26,7 +26,7 @@ One experiment is one (query, candidate index) pair. The index is built for real
 - Run `ANALYZE` after each index build, and check that the plan with the index really uses it (store the plan JSON).
 - Statement timeout: 60 seconds (as logged by the label run; see `docs/environment.md`). A timeout is stored as a failed experiment, not dropped silently.
 - **DECIDED: 5 timed repeats** at SF 0.1, so more experiments fit before the Day-12 deadline. 11 repeats are used only to re-check the final candidates at SF 1 (about twice the label time, steadier median).
-- Timing is taken from `EXPLAIN (ANALYZE)` execution time, with the buffer counts from the same run. **Open check:** compare against plain client-side timing on a few queries to confirm the overhead is small.
+- Timing is taken from `EXPLAIN (ANALYZE)` execution time, with the buffer counts from the same run. **Checked on 14 Dec 2026** against plain client-side timing on 20 labelled queries (dated notes): the two agree on the order of queries, and differ by a median of 4%.
 
 ## 5. Baselines
 1. **HypoPG what-if:** create the hypothetical index, read the planner's estimated total cost with and without it, and rank candidates by estimated cost reduction.
@@ -69,3 +69,21 @@ Single node, B-tree indexes only, read-heavy analytical queries, advisory recomm
   - The Mac also slept briefly many times during the runs, which explains some statement timeouts.
   - The TPC-H end-to-end results are kept as measured but marked not reliable. A fix (larger `shared_buffers` with `pg_prewarm`, and `caffeinate`) would change a protocol setting and needs a decision before any re-run.
   - The secondary selector run also had 15 failed queries on TPC-H (statement timeouts, some right after a sleep) and one set disturbed during the verifier: an empty set with 156 of 300 queries more than 10% slower.
+- **14 Dec 2026, cache fix prepared (not yet run).** Decided: the TPC-H-test end-to-end and verifier measurements at SF 1 are repeated with the data held in PostgreSQL's own cache. What changes, for the re-run only:
+  - `shared_buffers` is set to 3 GB with `QC_SHARED_BUFFERS=3GB` (docker-compose.yml; the default stays 128 MB). 2 GB was considered and is too small: the TPC-H schema is 1,469 MB, and with the 25% budget's indexes about 1.84 GB, more than the 80% of `shared_buffers` that `src/querycompass/labels/prewarm.py` allows.
+  - `scripts/evaluate.py` and `scripts/verify.py` take `--prewarm`. Before every timed pass (no-index and with-index, on the dev database and on the clone) the workload's schema is read into `shared_buffers` with `pg_prewarm`. Both scripts stop before timing anything if a schema with its largest budget does not fit.
+  - The raw timing file now also keeps the shared blocks each query's median run read from disk (`without_read_blocks`, `with_read_blocks`), so the run itself shows whether the data stayed cached.
+  - Every long command runs under `caffeinate -i`, so the Mac does not sleep.
+  - The re-run is written to its own folders (`docs/results_sf1_prewarm/`, `data/evaluation_sf1_prewarm/`), so the 11 Dec results stay as they were. The labels are not re-measured. Repeats (11), timeout (60 s), seed (42), thresholds and selectors are unchanged.
+- **14 Dec 2026, EXPLAIN timing checked against client timing (section 4, issue #4).** `scripts/timing_check.py` timed a seeded sample (seed 42) of 10 labelled queries per workload in `querycompass_sf1`, with no index built, in the label run's session settings. Each query had 5 rounds, and each round ran both methods in alternating order. Per query, the median of the client time (send the query and fetch every row) was divided by the median EXPLAIN `Execution Time`. Per query numbers are in `docs/results_sf1/timing_check.csv`.
+
+  | Test workload | Queries | Median client / EXPLAIN | Range | Spearman, EXPLAIN vs client |
+  |---|---:|---:|---:|---:|
+  | TPC-H | 10 | 0.98 | 0.81 to 1.16 | 1.00 |
+  | synthetic | 10 | 1.05 | 0.89 to 1.99 | 0.98 |
+  | both | 20 | 1.04 | 0.81 to 1.99 | 1.00 |
+
+  - **Result: agreement on order, small differences in size.** EXPLAIN ranks the 20 queries the same way the client does (Spearman 0.997). Planning time is at most 0.13 ms. Adding it changes a ratio by at most 1.5% (the 0.45 ms query 358), and by under 0.5% for every other query.
+  - **Large TPC-H queries read higher under EXPLAIN.** The q3-like query 141 took 563 ms under EXPLAIN and 455 ms from the client; the q12-like query 58, 600 and 538 ms. A likely reason (not tested) is the cost of timing every row at every plan node. If an index cuts the rows a query processes, it may also cut this overhead, so EXPLAIN speedups could be a little larger than client speedups. That was not measured, because it needs indexes built.
+  - **Very short queries read higher from the client.** The client adds about 0.3 ms per query (synthetic median), which matters only below a few ms: query 358 took 0.45 ms under EXPLAIN and 0.79 ms from the client.
+  - **One unexplained case.** Synthetic query 517 took 11 ms under EXPLAIN and 21 ms from the client in the check, and the same again in two re-checks of 11 rounds. With JIT off it was unchanged. On a fresh connection, timed alone without EXPLAIN runs in between, the client took about 8 ms. The gap therefore appears only when the two methods alternate; the cause was not found.

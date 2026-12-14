@@ -355,6 +355,27 @@ def test_a_low_confidence_index_is_rejected_without_making_a_clone(
     assert result.rejected_by_confidence == 1 and not clones_left(empty_db) - before
 
 
+def test_with_prewarm_the_clone_is_loaded_before_both_passes(
+    source, empty_db, small_workload, monkeypatch
+):
+    seen = []
+
+    def fake_prewarm(c, schema):
+        db = c.execute("SELECT current_database()").fetchone()[0]
+        idx = [r[0] for r in c.execute(
+            "SELECT indexname FROM pg_indexes WHERE indexname LIKE 'qc_rec_%'")]  # fmt: skip
+        seen.append((db, schema, idx))
+
+    monkeypatch.setattr(verify.prewarm, "prewarm_schema", fake_prewarm)
+    warm = Settings(repeats=1, statement_timeout_s=30, burn_in_s=0.0, prewarm=True)
+    good = proposal(1, "a", 1, mean_log=math.log(20.0))
+    result = verify.verify_set([good], small_workload, source, warm, residual_sd=0.3)
+    assert len(seen) == 2
+    (db1, schema1, idx1), (db2, schema2, idx2) = seen
+    assert db1 == db2 == result.clone_name and schema1 == schema2 == "ev"
+    assert idx1 == [] and len(idx2) == 1  # the second load includes the new index
+
+
 def test_a_confident_index_that_helps_is_built_on_the_clone_measured_and_its_rollback_checked(
     source, empty_db, small_workload
 ):
@@ -812,3 +833,28 @@ def test_only_the_frozen_selector_stores_recommendations(
         selector=selector,
     )
     assert len(calls) == stored and len(out.rows) == 1
+
+
+@pytest.mark.parametrize("name", ["evaluate", "verify"])
+def test_prewarm_stops_both_scripts_at_once_when_the_cache_is_too_small(
+    conn, empty_db, capsys, monkeypatch, name
+):
+    """A schema reported as 4,000 MB cannot fit in the test server's shared_buffers."""
+    conn.execute(
+        "INSERT INTO qc.workload (name, pg_schema, scale_factor, generator_seed) "
+        "VALUES ('big', 'big', 1, 1), ('other', 'other', 1, 1)"
+    )
+    conn.execute("CREATE SCHEMA big")
+    conn.execute("CREATE TABLE big.t (a int)")
+    conn.commit()
+    conn.close()
+    script = load_script(name)
+    monkeypatch.setattr(
+        script.prewarm, "schema_relations", lambda c, s: [("t", 4000 * 2**20)]
+    )
+    code = script.main(
+        ["--workload-a", "big", "--workload-b", "other", "--statement-timeout-s", "5",
+         "--dbname", empty_db["dbname"], "--prewarm"]
+    )  # fmt: skip
+    assert code == 1
+    assert "QC_SHARED_BUFFERS" in capsys.readouterr().err

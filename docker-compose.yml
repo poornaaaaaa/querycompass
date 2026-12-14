@@ -18,6 +18,11 @@ services:
       - shared_preload_libraries=pg_stat_statements
       - -c
       - pg_stat_statements.track=all
+      # PostgreSQL's own cache. 128MB (the PostgreSQL default) for development and CI. For the SF 1
+      # re-runs with --prewarm, the TPC-H schema plus its largest index budget must fit in 80% of it:
+      # QC_SHARED_BUFFERS=3GB docker compose up -d   (see labels/prewarm.py)
+      - -c
+      - shared_buffers=${QC_SHARED_BUFFERS:-128MB}
     ports:
       # Bound to localhost only, so other machines on the network cannot reach the database.
       # The host port is POSTGRES_PORT from the environment or .env (default 5432); the Python

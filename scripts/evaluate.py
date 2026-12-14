@@ -42,6 +42,7 @@ from querycompass.evaluation.run import (
     pair_rows,
     prepare_direction,
 )
+from querycompass.labels import prewarm
 from querycompass.labels.run import Settings
 from querycompass.migrate import PROJECT_ROOT, MigrationError, connection_kwargs
 from querycompass.model import metrics, train
@@ -71,6 +72,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--good-speedup", type=float, default=metrics.GOOD_SPEEDUP)
     parser.add_argument("--seed", type=int, default=train.MASTER_SEED)
     parser.add_argument("--burn-in-s", type=float, default=2.0)
+    parser.add_argument(
+        "--prewarm",
+        action="store_true",
+        help="load the workload's schema into shared_buffers before every timed pass "
+        "(labels/prewarm.py); stops at once if shared_buffers is too small",
+    )
     parser.add_argument(
         "--out-dir",
         type=Path,
@@ -107,8 +114,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     budgets = tuple(float(b) for b in args.budgets.split(","))
     settings = Settings(
-        args.repeats, args.statement_timeout_s, args.seed, burn_in_s=args.burn_in_s
+        args.repeats,
+        args.statement_timeout_s,
+        args.seed,
+        burn_in_s=args.burn_in_s,
+        prewarm=args.prewarm,
     )
+    if args.prewarm and not args.dry_run:
+        try:
+            with psycopg.connect(**connection_kwargs(args.dbname)) as conn:
+                prewarm.preflight(
+                    conn, [args.workload_a, args.workload_b], max(budgets)
+                )
+        except (prewarm.CacheTooSmall, ValueError, psycopg.Error) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
     start = time.monotonic()
     rows, pairs, per_query, templates, paired, examples, raw = (
         [],

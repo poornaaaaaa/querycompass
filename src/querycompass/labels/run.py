@@ -80,6 +80,7 @@ class Settings:
     burn_in_s: float = (
         2.0  # throw-away warm-up of the machine before measuring; 0 = none
     )
+    prewarm: bool = False  # end-to-end and verifier passes only: load the schema into shared_buffers first
 
 
 def timeout_ms(settings: Settings) -> str:

@@ -7,6 +7,10 @@ The empty set is a valid input: it builds nothing and gives the noise of the who
 control that should come out near 1.0.
 
 A query that fails or times out in either pass is left out of the totals and counted.
+
+With settings.prewarm, the workload's schema is loaded into shared_buffers (labels/prewarm.py)
+before each pass, and the second time with the new indexes too. The shared blocks each query's
+median run read from disk are kept, so a run can show afterwards whether the data stayed cached.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ import psycopg
 
 from querycompass.baselines.common import QueryInfo, StoredCandidate, WorkloadInfo
 from querycompass.evaluation.session import set_session
+from querycompass.labels import prewarm
 from querycompass.labels.measure import measure_query
 from querycompass.labels.run import (
     Settings,
@@ -42,18 +47,31 @@ class SetMeasurement:
         default_factory=dict
     )  # query_id -> median
     with_ms: dict[int, float | None] = field(default_factory=dict)
+    without_read: dict[int, int | None] = field(
+        default_factory=dict
+    )  # query_id -> shared blocks read from disk in the median run
+    with_read: dict[int, int | None] = field(default_factory=dict)
 
 
 def time_queries(
-    conn: psycopg.Connection, queries: list[QueryInfo], settings: Settings
+    conn: psycopg.Connection,
+    queries: list[QueryInfo],
+    settings: Settings,
+    reads: dict[int, int | None] | None = None,
 ) -> dict[int, float | None]:
-    """Median latency per query in ms; None when it failed or hit the statement timeout."""
+    """Median latency per query in ms; None when it failed or hit the statement timeout.
+
+    If `reads` is given, the shared blocks read from disk in each median run are put in it.
+    """
     out: dict[int, float | None] = {}
     for query in queries:
+        if reads is not None:
+            reads[query.query_id] = None
         try:
-            out[query.query_id] = measure_query(
-                conn, query.text, settings.repeats
-            ).median_ms
+            timing = measure_query(conn, query.text, settings.repeats)
+            out[query.query_id] = timing.median_ms
+            if reads is not None:
+                reads[query.query_id] = timing.shared_read
         except psycopg.errors.QueryCanceled:
             out[query.query_id] = None
         except (psycopg.Error, ValueError) as exc:
@@ -73,8 +91,10 @@ def measure_set(
     """Call inside timing_session. Builds and always drops the chosen indexes."""
     result = SetMeasurement(tuple(c.candidate_id for c in chosen))
     queries = workload.queries
+    if settings.prewarm:
+        prewarm.prewarm_schema(conn, workload.schema)
     burn_in(conn, queries[0].text, settings.burn_in_s)
-    result.without_ms = time_queries(conn, queries, settings)
+    result.without_ms = time_queries(conn, queries, settings, result.without_read)
     try:
         for stored in chosen:
             ms, size = build_index(conn, workload.schema, stored)
@@ -83,9 +103,11 @@ def measure_set(
         set_session(
             conn, "statement_timeout", timeout_ms(settings)
         )  # build_index clears it
+        if settings.prewarm:
+            prewarm.prewarm_schema(conn, workload.schema)  # now with the new indexes
         if chosen:
             burn_in(conn, queries[0].text, settings.burn_in_s)
-        result.with_ms = time_queries(conn, queries, settings)
+        result.with_ms = time_queries(conn, queries, settings, result.with_read)
     finally:
         for stored in chosen:
             drop_index(conn, workload.schema, stored.candidate_id)
