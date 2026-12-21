@@ -45,7 +45,9 @@ def test_every_object_is_created_in_the_qc_schema():
     pattern = re.compile(
         r"CREATE\s+(?:UNIQUE\s+)?(?:TABLE|VIEW)\s+(?:IF NOT EXISTS\s+)?(\S+)"
         r"|CREATE\s+(?:UNIQUE\s+)?INDEX\s+\S+\s+ON\s+(\S+)"
-        r"|ALTER\s+TABLE\s+(?:IF EXISTS\s+)?(\S+)",
+        r"|ALTER\s+TABLE\s+(?:IF EXISTS\s+)?(\S+)"
+        r"|CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([^\s(]+)"
+        r"|CREATE\s+TRIGGER\s+\S+[^;]*?\bON\s+(\S+)",
         re.IGNORECASE,
     )
     for path in migrate.list_migrations():
@@ -296,3 +298,144 @@ def test_snapshot_is_a_weak_entity_of_query(conn, ids):
     conn.execute("DELETE FROM qc.query WHERE query_id = %(q)s", ids)
     left = conn.execute("SELECT count(*) FROM qc.snapshot").fetchone()[0]
     assert left == 0  # snapshots disappear with their query
+
+
+# ---------- the same-workload rule (migration 010) ----------
+
+
+@pytest.fixture
+def other(conn, ids):
+    """A second workload with its own query and candidate."""
+    workload = conn.execute(
+        "INSERT INTO qc.workload (name, scale_factor, generator_seed) "
+        "VALUES ('synthetic', 1, 42) RETURNING workload_id"
+    ).fetchone()[0]
+    query = conn.execute(
+        "INSERT INTO qc.query (workload_id, query_text) VALUES (%s, 'SELECT 2') "
+        "RETURNING query_id",
+        (workload,),
+    ).fetchone()[0]
+    candidate = conn.execute(
+        "INSERT INTO qc.candidate_index (workload_id, table_name) "
+        "VALUES (%s, 'events') RETURNING candidate_id",
+        (workload,),
+    ).fetchone()[0]
+    model = conn.execute(
+        "INSERT INTO qc.model_version (algorithm, version_tag, trained_on_workload_id, seed, "
+        "feature_names, artifact_path) VALUES ('hypopg_whatif', 'v1', %s, 42, '[]', 'x') "
+        "RETURNING model_version_id",
+        (ids["w"],),
+    ).fetchone()[0]
+    return {**ids, "w2": workload, "q2": query, "c2": candidate, "m": model}
+
+
+CROSS_WORKLOAD_INSERTS = {
+    "experiment": (
+        "INSERT INTO qc.experiment (query_id, candidate_id, status, repeats, seed) "
+        "VALUES (%(q)s, %(c2)s, 'timeout', 5, 42)"
+    ),
+    "plan_capture": (
+        "INSERT INTO qc.plan_capture (query_id, candidate_id, plan_kind, with_analyze, "
+        "plan_json) VALUES (%(q2)s, %(c)s, 'built', false, '[]')"
+    ),
+    "baseline_score": (
+        "INSERT INTO qc.baseline_score (model_version_id, query_id, candidate_id, rank_no, "
+        "score) VALUES (%(m)s, %(q)s, %(c2)s, 1, 1.0)"
+    ),
+}
+
+
+@pytest.mark.parametrize("table", sorted(CROSS_WORKLOAD_INSERTS))
+def test_a_pair_from_two_workloads_is_rejected(conn, other, table):
+    with pytest.raises(errors.CheckViolation, match="workload"), conn.transaction():
+        conn.execute(CROSS_WORKLOAD_INSERTS[table], other)
+
+
+@pytest.mark.parametrize("table", sorted(CROSS_WORKLOAD_INSERTS))
+def test_a_pair_from_one_workload_is_accepted(conn, other, table):
+    same = {**other, "c2": other["c"], "q2": other["q"]}
+    conn.execute(CROSS_WORKLOAD_INSERTS[table], same)
+
+
+def test_rows_without_a_pair_are_not_checked(conn, other):
+    conn.execute(
+        "INSERT INTO qc.baseline_score (model_version_id, query_id, candidate_id, rank_no, "
+        "score) VALUES (%(m)s, NULL, %(c2)s, 1, 1.0)",
+        other,
+    )
+
+
+def test_repointing_a_pair_across_workloads_is_rejected(conn, other):
+    conn.execute(
+        "INSERT INTO qc.experiment (query_id, candidate_id, status, repeats, seed) "
+        "VALUES (%(q)s, %(c)s, 'timeout', 5, 42)",
+        other,
+    )
+    with pytest.raises(errors.CheckViolation), conn.transaction():
+        conn.execute("UPDATE qc.experiment SET candidate_id = %(c2)s", other)
+
+
+def test_moving_a_paired_query_or_candidate_is_rejected(conn, other):
+    conn.execute(
+        "INSERT INTO qc.experiment (query_id, candidate_id, status, repeats, seed) "
+        "VALUES (%(q)s, %(c)s, 'timeout', 5, 42)",
+        other,
+    )
+    with pytest.raises(errors.CheckViolation), conn.transaction():
+        conn.execute(
+            "UPDATE qc.query SET workload_id = %(w2)s WHERE query_id = %(q)s", other
+        )
+    with pytest.raises(errors.CheckViolation), conn.transaction():
+        conn.execute(
+            "UPDATE qc.candidate_index SET workload_id = %(w2)s "
+            "WHERE candidate_id = %(c)s",
+            other,
+        )
+    # an unpaired row may still move
+    conn.execute(
+        "UPDATE qc.query SET workload_id = %(w)s WHERE query_id = %(q2)s", other
+    )
+
+
+def test_migration_010_refuses_stored_rows_that_break_the_rule(empty_db, tmp_path):
+    """Apply 001-009, store a mixed pair, then 010 must fail and leave nothing behind."""
+    for path in migrate.list_migrations():
+        if path.name < "010":
+            shutil.copy(path, tmp_path / path.name)
+    with psycopg.connect(**empty_db) as connection:
+        migrate.migrate(connection, tmp_path)
+        w1, w2 = (
+            connection.execute(
+                "INSERT INTO qc.workload (name, scale_factor, generator_seed) "
+                "VALUES (%s, 1, 42) RETURNING workload_id",
+                (name,),
+            ).fetchone()[0]
+            for name in ("a", "b")
+        )
+        query = connection.execute(
+            "INSERT INTO qc.query (workload_id, query_text) VALUES (%s, 'SELECT 1') "
+            "RETURNING query_id",
+            (w1,),
+        ).fetchone()[0]
+        candidate = connection.execute(
+            "INSERT INTO qc.candidate_index (workload_id, table_name) VALUES (%s, 't') "
+            "RETURNING candidate_id",
+            (w2,),
+        ).fetchone()[0]
+        connection.execute(
+            "INSERT INTO qc.experiment (query_id, candidate_id, status, repeats, seed) "
+            "VALUES (%s, %s, 'timeout', 5, 42)",
+            (query, candidate),
+        )
+        connection.commit()
+        shutil.copy(
+            migrate.MIGRATIONS_DIR / "010_same_workload.sql",
+            tmp_path / "010_same_workload.sql",
+        )
+        with pytest.raises(migrate.MigrationError, match="different workloads"):
+            migrate.migrate(connection, tmp_path)
+        functions = connection.execute(
+            "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE n.nspname = 'qc' AND p.proname = 'check_pair_same_workload'"
+        ).fetchone()[0]
+        assert functions == 0

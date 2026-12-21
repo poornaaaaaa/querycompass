@@ -149,7 +149,7 @@ Third normal form (3NF) in one sentence: every non-key column is a fact about th
 ## Honest limits (say these before the examiner does)
 
 - **Two column pairs in `experiment`** (`..._without` and `..._with`). Strictly, with and without are a repeating group; a child table `experiment_measurement(experiment_id, index_state, ...)` would remove it. I kept the pairs because there are always exactly two states and the label view stays a plain division with no join.
-- **Same-workload rule.** The query and the candidate of one experiment must belong to the same workload. The database does not enforce it (that needs a trigger or a copied column that would break 3NF). The label generator guarantees it and a test must check it.
+- **Same-workload rule.** The query and the candidate of one `experiment`, `plan_capture` or `baseline_score` row must belong to the same workload. Since migration `010_same_workload.sql` the database enforces it with triggers (a copied `workload_id` column would break 3NF): such a row is rejected if its query and candidate come from different workloads, and a query or candidate cannot be moved to another workload while it is paired. The migration refuses to apply if stored rows already break the rule.
 - **`storage_budget_bytes` repeats on every recommendation of one run.** It describes the run, not the single recommendation. If runs need their own attributes later, add a `recommendation_run` table.
 - **`score` has a different meaning per method** (cost reduction, frequency, predicted speedup). It is only compared inside one method.
 - **Constraints are checked by PostgreSQL only after the migrations run on a real server.** See the test notes in the project history for what has and has not been run.
