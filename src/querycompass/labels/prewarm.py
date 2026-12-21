@@ -22,6 +22,7 @@ import logging
 from dataclasses import dataclass
 
 import psycopg
+from psycopg import sql
 
 log = logging.getLogger(__name__)
 
@@ -125,6 +126,25 @@ def preflight(
     return needed
 
 
+def prewarm_function(conn: psycopg.Connection) -> sql.Composed:
+    """The pg_prewarm call, qualified with the schema the extension lives in.
+
+    CREATE EXTENSION without SCHEMA installs into the first schema of the search path, which in a
+    timing session is the workload's schema (it put pg_prewarm in synth on 21 Dec 2026, and the
+    TPC-H session, whose search path does not hold synth, then could not find it). So the extension
+    is created in public when missing, and the call never depends on the search path.
+    """
+    conn.execute("CREATE EXTENSION IF NOT EXISTS pg_prewarm SCHEMA public")
+    row = conn.execute(
+        "SELECT n.nspname FROM pg_extension e "
+        "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_prewarm'"
+    ).fetchone()
+    assert row is not None
+    return sql.SQL("SELECT {}.pg_prewarm(%s::regclass, 'buffer')").format(
+        sql.Identifier(row[0])
+    )
+
+
 def prewarm_schema(
     conn: psycopg.Connection, schema: str, max_share: float = MAX_SHARE
 ) -> PrewarmReport:
@@ -133,14 +153,12 @@ def prewarm_schema(
     total = sum(size for _, size in relations)
     buffers = shared_buffers_bytes(conn)
     check_fits(schema, total, buffers, max_share)
-    conn.execute("CREATE EXTENSION IF NOT EXISTS pg_prewarm")
+    call = prewarm_function(conn)
     blocks = 0
     for name, size in relations:
         if size == 0:
             continue
-        row = conn.execute(
-            "SELECT pg_prewarm(%s::regclass, 'buffer')", (name,)
-        ).fetchone()
+        row = conn.execute(call, (name,)).fetchone()
         blocks += int(row[0]) if row else 0
     report = PrewarmReport(schema, len(relations), total, buffers, blocks)
     log.info(

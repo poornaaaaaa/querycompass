@@ -75,3 +75,26 @@ def test_preflight_checks_each_workload_with_its_largest_budget(conn, warm_schem
 def test_preflight_names_an_unknown_workload(conn):
     with pytest.raises(ValueError, match="no workload named nope"):
         prewarm.preflight(conn, ["nope"], 25)
+
+
+def test_prewarm_works_whatever_schema_comes_first_on_the_search_path(
+    conn, warm_schema
+):
+    """The 21 Dec 2026 failure: created under one search path, called under another."""
+    conn.execute("CREATE SCHEMA other")
+    conn.execute("SET search_path = pw, public")
+    first = prewarm.prewarm_schema(conn, warm_schema)
+    conn.execute("SET search_path = other")
+    again = prewarm.prewarm_schema(conn, warm_schema)
+    assert first.blocks_loaded == again.blocks_loaded > 0
+    where = conn.execute(
+        "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace "
+        "WHERE e.extname = 'pg_prewarm'"
+    ).fetchone()[0]
+    assert where == "public"
+
+
+def test_an_extension_already_in_another_schema_is_still_found(conn, warm_schema):
+    conn.execute("CREATE EXTENSION pg_prewarm SCHEMA pw")
+    conn.execute("SET search_path = public")
+    assert prewarm.prewarm_schema(conn, warm_schema).blocks_loaded > 0
