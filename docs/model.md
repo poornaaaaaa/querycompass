@@ -63,3 +63,12 @@ For comparison, the SF 0.1 development runs (`docs/results/results.csv`):
 - Two workloads is a small sample of "workloads": results say nothing about other schemas, hardware or data sizes.
 - Timing noise is about 5% on tiny queries, so labels close to 1.0 are not reliable and Spearman among useless candidates is partly noise.
 - Per-query Spearman over only 3 to 10 candidates per query is itself noisy; report the number of queries used.
+
+## Secondary variant: the what-if correction model (21 Dec 2026)
+
+Code: `src/querycompass/model/residual.py` and `src/querycompass/features/coverage.py`; comparison script `scripts/model_variants.py`. Fixed in the protocol's dated notes before it was run, and reported as an after-the-fact result.
+- **Coverage features:** `covers_query_columns` and `covered_column_share` say whether the index holds every column the query reads from its table. They are computed from the SQL text and appended to the 38 features, which are not rebuilt.
+- **Starting point:** what-if's estimate as a log speedup, `b = -log(1 - whatif_benefit_ratio)`. Within a query this orders candidates exactly like the what-if baseline.
+- **Target:** the correction `log(measured speedup) - b`. The score is `b + λ × correction`. λ in {0, 0.25, 0.5, 0.75, 1} and the grid cell are chosen together by template-wise cross-validation on the training workload only, and a tie goes to the smaller λ. If the corrections do not help on held-out training templates, λ = 0 and the model is what-if.
+- **Result at SF 1** (`docs/results_sf1/model_variants.csv`): Spearman 0.797 against what-if's 0.785 when trained on TPC-H (interval −0.015 to +0.043), and equal to what-if (λ = 0) when trained on synthetic. This is level with what-if, not a proven gain.
+- **Where it is used:** `scripts/evaluate.py` measures it end to end as `lightgbm_whatif_residual`. The verifier still verifies the frozen model.

@@ -1,0 +1,13 @@
+chance_precision_at_3,chance_precision_at_5,cv_spearman_chosen,cv_spearman_lam0,direction,lam,method,params,precision_at_3,precision_at_3_minus_whatif,precision_at_3_minus_whatif_ci_high,precision_at_3_minus_whatif_ci_low,precision_at_5,spearman,spearman_minus_whatif,spearman_minus_whatif_ci_high,spearman_minus_whatif_ci_low,spearman_queries_left_out,spearman_queries_used
+0.78881,0.78881,,,tpch_templates_seed42 -> synthetic_skew_seed42,,lightgbm_ensemble,"{'num_leaves': 7, 'min_data_in_leaf': 10}",0.866667,-0.00555556,-0.00111111,-0.0111111,0.847111,0.733644,-0.0509408,-0.0153343,-0.0860178,0,300
+0.78881,0.78881,,,tpch_templates_seed42 -> synthetic_skew_seed42,,lightgbm_ensemble_coverage,"{'num_leaves': 7, 'min_data_in_leaf': 10}",0.866667,-0.00555556,-0.00111111,-0.0111111,0.847111,0.747015,-0.0375699,-0.0029155,-0.0710163,0,300
+0.78881,0.78881,0.66941,0.62029,tpch_templates_seed42 -> synthetic_skew_seed42,0.75,lightgbm_residual_no_coverage,"{'num_leaves': 15, 'min_data_in_leaf': 10}",0.86,-0.0122222,-0.00333333,-0.0222222,0.847111,0.773247,-0.0113374,0.0193206,-0.0402557,0,300
+0.78881,0.78881,0.663707,0.62029,tpch_templates_seed42 -> synthetic_skew_seed42,1,lightgbm_whatif_residual,"{'num_leaves': 15, 'min_data_in_leaf': 40}",0.867778,-0.00444444,3.747e-19,-0.01,0.851111,0.796716,0.0121309,0.0426905,-0.0152612,0,300
+0.78881,0.78881,,,tpch_templates_seed42 -> synthetic_skew_seed42,,hypopg_whatif,,0.872222,,,,0.855111,0.784585,,,,0,300
+0.78881,0.78881,,,tpch_templates_seed42 -> synthetic_skew_seed42,,column_frequency,,0.813333,,,,0.831778,-0.0721179,,,,30,270
+0.511754,0.511754,,,synthetic_skew_seed42 -> tpch_templates_seed42,,lightgbm_ensemble,"{'num_leaves': 7, 'min_data_in_leaf': 40}",0.580556,-0.0255556,-0.0111111,-0.04,0.534611,0.566251,-0.0499037,0.00295552,-0.104086,0,300
+0.511754,0.511754,,,synthetic_skew_seed42 -> tpch_templates_seed42,,lightgbm_ensemble_coverage,"{'num_leaves': 7, 'min_data_in_leaf': 10}",0.600556,-0.00555556,0.00555556,-0.0177778,0.531944,0.652939,0.036784,0.0764684,-0.00442307,0,300
+0.511754,0.511754,0.790465,0.784585,synthetic_skew_seed42 -> tpch_templates_seed42,0.25,lightgbm_residual_no_coverage,"{'num_leaves': 7, 'min_data_in_leaf': 10}",0.539444,-0.0666667,-0.0466667,-0.0877778,0.525278,0.557042,-0.0591133,0.00523188,-0.122889,0,300
+0.511754,0.511754,0.784585,0.784585,synthetic_skew_seed42 -> tpch_templates_seed42,0,lightgbm_whatif_residual,"{'num_leaves': 7, 'min_data_in_leaf': 10}",0.606111,0,0,0,0.538611,0.616155,0,0,0,0,300
+0.511754,0.511754,,,synthetic_skew_seed42 -> tpch_templates_seed42,,hypopg_whatif,,0.606111,,,,0.538611,0.616155,,,,0,300
+0.511754,0.511754,,,synthetic_skew_seed42 -> tpch_templates_seed42,,column_frequency,,0.506111,,,,0.519944,-0.122978,,,,26,274

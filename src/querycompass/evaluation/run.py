@@ -11,6 +11,8 @@ then for each storage budget let each method choose a set and measure it for rea
 Identical sets (two methods picking the same indexes) are measured once and shared.
 The ablation is fixed in advance: remove the what-if feature group (whatif_benefit and its ratio)
 and retrain, which asks whether the model adds anything beyond the HypoPG estimate it is given.
+The what-if correction model (model/residual.py, with the coverage features) is a secondary method,
+fixed in the protocol's dated note of 21 Dec 2026; the verifier still verifies the frozen model.
 """
 
 from __future__ import annotations
@@ -29,12 +31,13 @@ from querycompass.evaluation import analysis, endtoend, overhead, regression, se
 from querycompass.evaluation.session import timing_session
 from querycompass.features.build import WHATIF_FEATURES
 from querycompass.labels.run import Settings
-from querycompass.model import metrics, train
+from querycompass.model import metrics, residual, train
 from querycompass.model.data import (
     FEATURES_DIR,
     Dataset,
     load_baseline_scores,
     load_dataset,
+    with_coverage,
 )
 from querycompass.model.run import MODEL_KEY, evaluate_split
 
@@ -45,7 +48,11 @@ HEURISTIC = heuristic.ALGORITHM
 LEARNED = MODEL_KEY
 ABLATED = f"{MODEL_KEY}_no_whatif_features"
 ABLATION_DROPS = tuple(WHATIF_FEATURES)
-METHODS = (WHATIF, HEURISTIC, LEARNED, ABLATED)
+RESIDUAL = (
+    "lightgbm_whatif_residual"  # secondary analysis, protocol dated note 21 Dec 2026
+)
+METHODS = (WHATIF, HEURISTIC, LEARNED, ABLATED, RESIDUAL)
+LEARNED_METHODS = (LEARNED, ABLATED, RESIDUAL)
 MB = 2**20
 
 
@@ -66,6 +73,9 @@ class Direction:
     )  # CV RMSE of log-speedup on the training workload
     train_workload_id: int = 0
     ensemble: object = None  # the full learned model, kept for the verifier
+    residual_lam: float = float(
+        "nan"
+    )  # lambda the correction model chose on the training workload
 
     @property
     def label(self) -> str:
@@ -97,7 +107,10 @@ def prepare_direction(
     )
     predicted, spread = ensemble.predict(test_data.X)
     predicted_a, _ = ensemble_a.predict(test_data.without(ABLATION_DROPS).X)
-    scores = {LEARNED: predicted, ABLATED: predicted_a}
+    test_cov = with_coverage(conn, test_data)
+    corrector, _ = residual.train_residual(with_coverage(conn, train_data), seed, seeds)
+    predicted_r, _ = corrector.predict(test_cov)
+    scores = {LEARNED: predicted, ABLATED: predicted_a, RESIDUAL: predicted_r}
     for algorithm in (WHATIF, HEURISTIC):
         values, why = load_baseline_scores(conn, algorithm, test_data)
         if values is None:
@@ -109,6 +122,7 @@ def prepare_direction(
         HEURISTIC: selection.baseline_ranking(conn, HEURISTIC, test_data.workload_id),
         LEARNED: selection.learned_ranking(test_data, predicted),
         ABLATED: selection.learned_ranking(test_data, predicted_a),
+        RESIDUAL: selection.learned_ranking(test_data, predicted_r),
     }
     ranking_metrics = {
         name: metrics.evaluate(
@@ -135,13 +149,14 @@ def prepare_direction(
         train.cv_rmse(train_data, report.params, seed),
         train_data.workload_id,
         ensemble,
+        corrector.lam,
     )
 
 
 def pair_savings(d: Direction, method: str) -> np.ndarray:
     """The method's per-pair saving estimate: what-if and heuristic scores as stored, learned
     predictions turned into planner cost saved (the same units its workload ranking adds up)."""
-    if method in (LEARNED, ABLATED):
+    if method in LEARNED_METHODS:
         return selection.learned_savings(d.test, d.scores[method])
     return np.asarray(d.scores[method], dtype=float)
 
@@ -253,6 +268,11 @@ def evaluate_direction(
                 }
                 if method == ABLATED:
                     row["note"] = "retrained without " + ", ".join(ABLATION_DROPS)
+                if method == RESIDUAL:
+                    row["note"] = (
+                        "secondary (protocol 21 Dec 2026): what-if + "
+                        f"{d.residual_lam:g} x learned correction, with coverage features"
+                    )
                 if not dry_run:
                     m, ov = measure(chosen_ids)
                     row.update(endtoend.summarise(m, d.workload.queries))
@@ -290,6 +310,7 @@ def pair_rows(d: Direction) -> list[dict]:
             "measured_speedup": float(t.speedup[i]),
             "predicted_speedup": float(np.exp(d.scores[LEARNED][i])),
             "predicted_speedup_no_whatif": float(np.exp(d.scores[ABLATED][i])),
+            "predicted_speedup_whatif_residual": float(np.exp(d.scores[RESIDUAL][i])),
             "ensemble_spread": float(d.spread[i]),
             "whatif_benefit": float(d.scores[WHATIF][i]),
             "heuristic_score": float(d.scores[HEURISTIC][i]),

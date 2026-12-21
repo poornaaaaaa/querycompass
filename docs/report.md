@@ -67,6 +67,11 @@ The full tables are in the README "Results" section (generated from `docs/result
 - **Who is right depends on the template.** In `orders_date_range` the model is right (Spearman 0.980 against what-if's −0.034). In `q14_like` and `lineitem_shipdate_range` it is wrong (0.140 and 0.190 against 0.871 and 0.616).
 - **Missing feature.** None of the features says whether a candidate covers every column the query reads.
 
+**After the fact: a what-if correction model (secondary).** Following the error analysis, one variant was fixed in the protocol (dated note, 21 Dec 2026) before it was run. It adds two coverage features and learns a correction to the what-if estimate, scaled by a factor λ chosen by cross-validation on the training workload; λ = 0 reproduces what-if exactly. Results (`docs/results_sf1/model_variants.csv`):
+- **Train TPC-H, test synthetic:** Spearman 0.797 against what-if's 0.785 (+0.012, interval −0.015 to +0.043); precision@3 0.868 against 0.872 (−0.004, interval −0.010 to 0.000).
+- **Train synthetic, test TPC-H:** cross-validation chose λ = 0, so the variant ranks exactly like what-if (0.616).
+- **Reading:** the variant is no longer below what-if on Spearman, and not clearly above it. On TPC-H it matches what-if by falling back to it. Because the change was chosen after seeing these test results, the numbers are optimistic, and the headline above stays the frozen model. Its end-to-end effect is measured in the `--prewarm` re-run: [FILL].
+
 **RQ3 (verification).** Yes, for regressions of the queries the shown indexes affect:
 - **With the verifier:** no affected query was more than 10% slower in any of the four cases.
 - **Without it:** 22 and 52 such queries on TPC-H. Because of the unstable TPC-H timings, these TPC-H counts are not reliable; the synthetic cases are.
@@ -77,7 +82,7 @@ The full tables are in the README "Results" section (generated from `docs/result
 
 - The learned model did not beat the what-if baseline at the final scale, and it depends on the what-if feature it was meant to correct. On these two workloads, a careful what-if baseline plus measured verification gives most of the benefit.
 - The scale change mattered: from SF 0.1 to SF 1, what-if's Spearman on TPC-H fell from 0.840 to 0.616, and the model's lead on synthetic turned into a deficit. Results at one scale did not predict the other, which is a reason to report both.
-- Both methods fail on the same structural case, and they fail in opposite directions. Telling whether a composite index covers the query looks like the cheapest improvement for either method.
+- Both methods fail on the same structural case, and they fail in opposite directions. Telling whether a composite index covers the query looks like the cheapest improvement for either method. Adding that feature and making the model correct what-if instead of replacing it brought the ranking level with what-if, not clearly above it (section 5).
 - The verifier is the part that changes outcomes: it turns "the model thinks this helps" into "this was measured not to hurt the workload's queries". That is the same lesson as the Azure deployment (Das et al. 2019).
 - Prediction size matters even when the ranking is right. On synthetic most predictions are too high (78 to 84% of the clone queries); on TPC-H at 25% some are a factor of about 19 too low. Size errors move budget between indexes, because the selector adds up predicted savings.
 

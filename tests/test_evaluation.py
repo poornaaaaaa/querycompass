@@ -30,6 +30,7 @@ from querycompass.evaluation.run import (
     ABLATED,
     HEURISTIC,
     LEARNED,
+    RESIDUAL,
     WHATIF,
     Direction,
     choose_set,
@@ -675,7 +676,8 @@ def direction(conn):
                    np.array([5.0, 2.0, 0.9, 4.0, 3.0, 0.8]), np.ones(6))  # fmt: skip
     pred = np.log(np.array([2.0, 3.0, 1.5, 4.0, 2.0, 0.5]))
     scores = {
-        LEARNED: pred, ABLATED: pred, WHATIF: np.array([9.0, 5.0, 1.0, 9.0, 5.0, 1.0]),
+        LEARNED: pred, ABLATED: pred, RESIDUAL: pred,
+        WHATIF: np.array([9.0, 5.0, 1.0, 9.0, 5.0, 1.0]),
         HEURISTIC: np.array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0]),
     }  # fmt: skip
     rankings = {
@@ -683,6 +685,7 @@ def direction(conn):
         HEURISTIC: [(ids[2], 2.0), (ids[1], 2.0), (ids[0], 2.0)],
         LEARNED: selection.learned_ranking(test, pred),
         ABLATED: [(ids[0], -1.0)],
+        RESIDUAL: selection.learned_ranking(test, pred),
     }
     return Direction(
         "train_w",
@@ -735,6 +738,7 @@ def test_dry_run_chooses_sets_under_each_budget_without_timing_anything(
         WHATIF,
         HEURISTIC,
         LEARNED,
+        RESIDUAL,
         ABLATED,
     }
     by = {r["method"]: r for r in rows}
@@ -873,7 +877,7 @@ def test_all_four_figures_are_written_from_the_csv_files(tmp_path):
     assert all(p.exists() and p.stat().st_size > 5000 for p in paths)
     assert (
         figures.METHODS[0][2] == "#257de0"
-        and len({c for _, _, c in figures.METHODS}) == len(figures.METHODS) == 5
+        and len({c for _, _, c in figures.METHODS}) == len(figures.METHODS) == 6
     )
 
 

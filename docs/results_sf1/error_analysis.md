@@ -18,6 +18,7 @@ Setup: TPC-H templates on TPC-H at SF 1, and the synthetic schema at row multipl
 - **End to end:**
   - Testing on synthetic, the learned and what-if methods chose the same 3 indexes at 10% (both 1.25x). At 25% the learned set was faster than what-if (1.54x vs 1.27x), and the model without what-if features faster still (1.62x).
   - Testing on TPC-H, what-if was faster (1.81x vs 1.39x at 10%), and the unverified learned sets made many queries slower (section 5).
+- **After the fact (21 Dec 2026): the coverage feature and a what-if correction model** (protocol dated notes; `model_variants.csv`). The variant ranks at 0.797 against what-if's 0.785 (TPC-H → synthetic, interval includes zero) and exactly like what-if on TPC-H, where cross-validation chose to keep what-if unchanged. Precision@3 is 0.004 below what-if in the first direction. It is a secondary result; the numbers above stay the frozen model's.
 - **The verifier removed every measured query regression** from the shown sets. In two of the four cases it still showed an index that slowed some query by more than 10% when built alone.
 
 ## 2. The error that explains most template differences

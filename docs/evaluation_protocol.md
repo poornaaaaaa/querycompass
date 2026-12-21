@@ -87,3 +87,30 @@ Single node, B-tree indexes only, read-heavy analytical queries, advisory recomm
   - **Large TPC-H queries read higher under EXPLAIN.** The q3-like query 141 took 563 ms under EXPLAIN and 455 ms from the client; the q12-like query 58, 600 and 538 ms. A likely reason (not tested) is the cost of timing every row at every plan node. If an index cuts the rows a query processes, it may also cut this overhead, so EXPLAIN speedups could be a little larger than client speedups. That was not measured, because it needs indexes built.
   - **Very short queries read higher from the client.** The client adds about 0.3 ms per query (synthetic median), which matters only below a few ms: query 358 took 0.45 ms under EXPLAIN and 0.79 ms from the client.
   - **One unexplained case.** Synthetic query 517 took 11 ms under EXPLAIN and 21 ms from the client in the check, and the same again in two re-checks of 11 rounds. With JIT off it was unchanged. On a fresh connection, timed alone without EXPLAIN runs in between, the client took about 8 ms. The gap therefore appears only when the two methods alternate; the cause was not found.
+- **21 Dec 2026, model variant fixed before it is run (secondary analysis).** The frozen model ranks below what-if at SF 1 (Spearman 0.734 vs 0.785 and 0.566 vs 0.616). One variant is added, chosen from the error analysis of those results (section 2 of `docs/results_sf1/error_analysis.md`), and written down here before it is trained or scored on either test workload. Because the idea came from seeing the test results, any gain is reported as a secondary, after-the-fact result, and the headline rows stay the frozen model.
+  - **Primary variant `lightgbm_whatif_residual`:** two changes together.
+    1. **Coverage features:** `covers_query_columns` (1 if the index holds every column the query reads from its table, else 0) and `covered_column_share` (the share of those columns in the index). They are computed from the SQL text and the catalog (`src/querycompass/features/coverage.py`). The 38 existing features are not rebuilt.
+    2. **Correction of what-if:** the what-if estimate as a log speedup, `b = -log(1 - whatif_benefit_ratio)` (0 when missing), is the starting point. Within a query this ranks exactly like the stored what-if baseline. The ensemble (same learner, grid, seeds and template-wise folds as the frozen model) learns `log(measured speedup) - b`. The score is `b + λ × mean correction`, with λ from {0, 0.25, 0.5, 0.75, 1} and the grid cell chosen together by cross-validation inside the training workload only (best mean per-query Spearman; a tie goes to the smaller λ). With λ = 0 the variant ranks exactly like what-if.
+  - **Diagnostics, ranking metrics only:** the frozen model with the coverage features, and the correction model without them, to show which change does what.
+  - **Fixed in advance:** both directions, seed 42, the same metrics (per-query Spearman, precision@3 and @5 at 1.10) and the same paired intervals. No other setting is tried. If the variant still ranks below what-if, that is the result.
+  - **End to end:** the variant joins the methods measured by `scripts/evaluate.py` in the `--prewarm` re-run. The verifier keeps verifying the frozen model.
+- **21 Dec 2026, model variant result (ranking only).** Run once, as fixed above: `scripts/model_variants.py --dbname querycompass_sf1`, per-method numbers in `docs/results_sf1/model_variants.csv`. The frozen-model rows reproduce the headline exactly (Spearman 0.734 and 0.566).
+
+  | Direction | Method | Spearman | vs what-if (95% interval) | P@3 | vs what-if (95% interval) | λ chosen |
+  |---|---|---:|---:|---:|---:|---:|
+  | TPC-H → synthetic | what-if | 0.785 | | 0.872 | | |
+  | | frozen model | 0.734 | −0.051 (−0.086, −0.015) | 0.867 | −0.006 (−0.011, −0.001) | |
+  | | **what-if correction (variant)** | **0.797** | +0.012 (−0.015, +0.043) | 0.868 | −0.004 (−0.010, 0.000) | 1.0 |
+  | | diagnostic: frozen + coverage | 0.747 | −0.038 (−0.071, −0.003) | 0.867 | −0.006 | |
+  | | diagnostic: correction, no coverage | 0.773 | −0.011 (−0.040, +0.019) | 0.860 | −0.012 | 0.75 |
+  | synthetic → TPC-H | what-if | 0.616 | | 0.606 | | |
+  | | frozen model | 0.566 | −0.050 (−0.104, +0.003) | 0.581 | −0.026 (−0.040, −0.011) | |
+  | | **what-if correction (variant)** | **0.616** | 0.000 | 0.606 | 0.000 | 0.0 |
+  | | diagnostic: frozen + coverage | 0.653 | +0.037 (−0.004, +0.076) | 0.601 | −0.006 | |
+  | | diagnostic: correction, no coverage | 0.557 | −0.059 (−0.123, +0.005) | 0.539 | −0.067 | 0.25 |
+
+  - The variant no longer ranks below what-if on Spearman in either direction. It is not clearly better either: the one gain (+0.012) has an interval that includes zero.
+  - Trained on synthetic, cross-validation chose λ = 0, so on TPC-H the variant ranks exactly like what-if. It "matches" what-if there by falling back to it, not by learning anything that transfers.
+  - On precision@3, trained on TPC-H, the variant is 0.004 below what-if (interval −0.010 to 0.000): a very small loss, reported as measured.
+  - The two changes help together more than apart. The coverage features alone gave the best TPC-H Spearman (0.653), but that is a diagnostic; the variant fixed in advance is the one reported.
+  - The headline rows stay the frozen model. These numbers are after-the-fact, because the change was chosen after seeing the SF 1 results.

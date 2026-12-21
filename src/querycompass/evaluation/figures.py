@@ -35,9 +35,11 @@ METHODS = [
         "#f2a600",
     ),
     ("lightgbm_ensemble_verified", "Learned + verifier", "#ee7fac"),
+    ("lightgbm_whatif_residual", "Learned what-if correction (secondary)", "#6c5ce7"),
 ]
 DPI = 150
-SCORING = METHODS[:4]  # the verifier gates a set; it does not change any score
+# the verifier gates a set; it does not change any score
+SCORING = [m for m in METHODS if m[0] != "lightgbm_ensemble_verified"]
 
 
 def read_rows(path: Path) -> list[dict]:

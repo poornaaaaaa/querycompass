@@ -109,6 +109,62 @@ class Dataset:
         )
 
 
+def with_columns(data: Dataset, names: tuple[str, ...], values: np.ndarray) -> Dataset:
+    """The same rows with extra feature columns appended (values: one row per pair)."""
+    if values.shape != (len(data), len(names)):
+        raise ValueError(
+            f"expected shape {(len(data), len(names))}, got {values.shape}"
+        )
+    return Dataset(
+        data.workload,
+        data.workload_id,
+        data.query_ids,
+        data.candidate_ids,
+        data.groups,
+        np.hstack([data.X, values]),
+        data.speedup,
+        data.n_cols,
+        data.unlabelled,
+        data.unfeatured,
+        (*data.feature_names, *names),
+    )
+
+
+def with_coverage(conn: psycopg.Connection, data: Dataset) -> Dataset:
+    """Append the coverage features (features/coverage.py), computed from the SQL and catalog."""
+    import sqlglot
+
+    from querycompass.baselines.common import load_workload
+    from querycompass.candidates.store import load_catalog
+    from querycompass.features.coverage import (
+        COVERAGE_FEATURES,
+        coverage_features,
+        read_columns,
+    )
+
+    workload = load_workload(conn, data.workload)
+    catalog = load_catalog(conn, workload.schema)
+    reads: dict[int, dict | None] = {}
+    for query in workload.queries:
+        try:
+            reads[query.query_id] = read_columns(query.text, catalog)
+        except sqlglot.errors.SqlglotError:  # an unreadable query keeps NaN features
+            reads[query.query_id] = None
+    columns = {c.candidate_id: (c.table, c.columns) for c in workload.candidates}
+    values = np.array(
+        [
+            [
+                coverage_features(reads.get(int(q)), *columns[int(c)])[name]
+                for name in COVERAGE_FEATURES
+            ]
+            for q, c in zip(data.query_ids, data.candidate_ids, strict=True)
+        ],
+        dtype=np.float64,
+    ).reshape(len(data), len(COVERAGE_FEATURES))
+    conn.rollback()  # read only
+    return with_columns(data, COVERAGE_FEATURES, values)
+
+
 def features_path(workload: str, features_dir: Path = FEATURES_DIR) -> Path:
     return features_dir / f"{workload}.csv"
 

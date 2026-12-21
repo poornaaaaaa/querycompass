@@ -41,12 +41,14 @@ METHODS = {
     "lightgbm_ensemble": "LightGBM ensemble",
     "lightgbm_ensemble_no_whatif_features": "LightGBM, no what-if features",
     "lightgbm_ensemble_verified": "LightGBM + verifier",
+    "lightgbm_whatif_residual": "LightGBM what-if correction (secondary)",
 }
 RANKED = [
     "hypopg_whatif",
     "column_frequency",
     "lightgbm_ensemble",
     "lightgbm_ensemble_no_whatif_features",
+    "lightgbm_whatif_residual",
 ]
 PAIRED_METRICS = {
     "spearman": "Spearman",
@@ -101,8 +103,9 @@ def ranking_section(results: list[dict[str, str]]) -> list[str]:
     header = ["Method"]
     for label in DIRECTIONS.values():
         header += [f"{label}: Spearman", "Precision@3"]
+    ranked = [m for m in RANKED if all((d, m) in first for d in DIRECTIONS)]
     rows = []
-    for method in RANKED:
+    for method in ranked:  # a method a run did not have is left out of its table
         cells = [METHODS[method]]
         for direction in DIRECTIONS:
             row = first[(direction, method)]
@@ -117,7 +120,7 @@ def ranking_section(results: list[dict[str, str]]) -> list[str]:
         f" {int(first[(d, m)]['spearman_queries_used']) + int(first[(d, m)]['spearman_queries_left_out'])}"
         f" queries for {METHODS[m].lower()} ({label[0].lower() + label[1:]})"
         for d, label in DIRECTIONS.items()
-        for m in RANKED
+        for m in ranked
         if first[(d, m)]["spearman_queries_left_out"] not in ("", "0")
     ]
     note = (
