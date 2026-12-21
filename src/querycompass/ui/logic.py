@@ -6,6 +6,7 @@ Everything here is a pure function over plain values, so tests can use frozen in
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -196,3 +197,15 @@ def format_sql(text: str) -> str:
         ]
     except sqlglot.errors.SqlglotError:
         return text.strip()
+
+
+WORKLOAD_NAME_RE = re.compile(r"^(tpch_templates|synthetic_skew)_seed(\d+)$")
+WORKLOAD_KINDS = {"tpch_templates": "TPC-H", "synthetic_skew": "Synthetic"}
+
+
+def workload_label(name: str) -> str:
+    """Readable name for the generated workloads ('TPC-H, seed 42'); any other name is unchanged."""
+    match = WORKLOAD_NAME_RE.match(name)
+    if match is None:
+        return name
+    return f"{WORKLOAD_KINDS[match.group(1)]}, seed {match.group(2)}"

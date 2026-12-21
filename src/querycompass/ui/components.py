@@ -74,7 +74,7 @@ def strip_html(cells: list[dict], compact: bool = False) -> str:
         wide = " qc-cell-wide" if cell.get("wide") else ""
         out.append(
             f'<div class="qc-cell{wide}"><div class="qc-cell-label">{escape(cell["label"])}</div>'
-            f'<div class="qc-cell-value {cell.get("value_class", "qc-num")}">{cell["value_html"]}</div>'
+            f'<div class="qc-cell-value {cell.get("value_class", "qc-fig")}">{cell["value_html"]}</div>'
             f"{sub_html}</div>"
         )
     return (
@@ -180,21 +180,26 @@ def gate_scale_html(rows: list[Mapping], threshold: float, consistent: bool) -> 
                 f"{status_mark(lane)}</span>"
             )
         labels.append(
-            f'<div style="height:{height}px">{escape(logic.STATUS_LABELS[lane])}</div>'
+            f'<div style="height:{height}px">{escape(logic.STATUS_LABELS[lane])}'
+            f'<b class="qc-fig">{len(members)}</b></div>'
         )
         plot.append(
             f'<div class="qc-lane" style="height:{height}px">{"".join(dots)}</div>'
         )
     ticks = "".join(
-        f'<span class="qc-num" style="left:{t * 100:.0f}%">{t:.1f}</span>'
+        f'<span class="qc-fig" style="left:{t * 100:.0f}%">{t:.1f}</span>'
         for t in (0, 0.2, 0.4, 0.6, 0.8, 1.0)
     )
     labels.append(f'<div style="height:{theme.SPACE[4]}px"></div>')
-    line, note = "", ""
+    line, note, zone = "", "", ""
     if consistent:
         line = (
             f'<div class="qc-threshold" style="left:{threshold * 100:.1f}%">'
-            f'<span class="qc-num">verifier default {threshold:.2f}</span></div>'
+            f'<span class="qc-fig">Threshold, verifier default {threshold:.2f}</span></div>'
+        )
+        zone = (
+            f'<div class="qc-zone" style="width:{threshold * 100:.1f}%" aria-hidden="true">'
+            "<span>held back below the threshold</span></div>"
         )
     else:
         note = (
@@ -205,7 +210,7 @@ def gate_scale_html(rows: list[Mapping], threshold: float, consistent: bool) -> 
     return (
         '<div class="qc-gate"><div class="qc-gate-grid" role="group" aria-label="Confidence of each recommendation by status">'
         f'<div class="qc-gate-labels">{"".join(labels)}</div>'
-        f'<div class="qc-plot">{"".join(plot)}<div class="qc-axis">{ticks}</div>{line}</div></div>'
+        f'<div class="qc-plot">{zone}{"".join(plot)}<div class="qc-axis">{ticks}</div>{line}</div></div>'
         f'<div class="qc-gate-legend">{legend}</div>{note}</div>'
     )
 
@@ -213,9 +218,17 @@ def gate_scale_html(rows: list[Mapping], threshold: float, consistent: bool) -> 
 def facts_html(pairs: list[tuple[str, str]]) -> str:
     """A two-column list of label and value (values in the mono face)."""
     rows = "".join(
-        f'<dt>{escape(k)}</dt><dd class="qc-num">{escape(v)}</dd>' for k, v in pairs
+        f'<dt>{escape(k)}</dt><dd class="qc-fig">{escape(v)}</dd>' for k, v in pairs
     )
     return f'<dl class="qc-facts">{rows}</dl>'
+
+
+def page_intro_html(title: str, lede: str) -> str:
+    """Page title with one sentence that says what the page answers."""
+    return (
+        f'<div class="qc-intro"><div class="qc-title">{escape(title)}</div>'
+        f'<div class="qc-lede">{escape(lede)}</div></div>'
+    )
 
 
 def empty_state_html(title: str, step: str) -> str:
@@ -231,6 +244,10 @@ def empty_state_html(title: str, step: str) -> str:
 
 def show(html: str) -> None:
     st.html(html)
+
+
+def show_intro(title: str, lede: str) -> None:
+    show(page_intro_html(title, lede))
 
 
 def show_empty(title: str, step: str) -> None:
@@ -249,15 +266,26 @@ def selected_workload() -> tuple[int, str] | None:
     return int(row["workload_id"]), str(row["name"])
 
 
-def header(pages: list) -> None:
-    """Slim header: product name, page links, workload selector, data freshness."""
+def header(pages: list, current=None) -> None:
+    """Slim header: product name, page tabs, workload selector, data freshness.
+
+    The current page is drawn as a label with an accent underline, not as a link to itself.
+    """
     frame = data.workloads()
-    brand, nav, picker, fresh = st.columns([2, 5, 4, 3], vertical_alignment="center")
-    brand.html('<span class="qc-brand">QueryCompass</span>')
+    brand, nav, picker, fresh = st.columns([4, 5, 4, 3], vertical_alignment="center")
+    brand.html(
+        '<div class="qc-brand"><span class="qc-logo" aria-hidden="true"></span>QueryCompass'
+        '<span class="qc-tag">Index advisor</span></div>'
+    )
     with nav:
         links = st.columns([len(page.title) + 4 for page in pages], gap="small")
         for column, page in zip(links, pages, strict=True):
-            column.page_link(page)
+            if current is not None and page.url_path == current.url_path:
+                column.html(
+                    f'<span class="qc-nav-current" aria-current="page">{escape(page.title)}</span>'
+                )
+            else:
+                column.page_link(page)
     if frame.empty:
         picker.html('<span class="qc-meta">No workload stored yet</span>')
         fresh.html("")
@@ -271,15 +299,20 @@ def header(pages: list) -> None:
                 names,
                 key="workload_name",
                 required=True,
+                format_func=logic.workload_label,
                 label_visibility="collapsed",
             )
         else:
             picker.selectbox(
-                "Workload", names, key="workload_name", label_visibility="collapsed"
+                "Workload",
+                names,
+                key="workload_name",
+                format_func=logic.workload_label,
+                label_visibility="collapsed",
             )
         chosen = selected_workload()
         stamp = fmt_time(data.freshness(chosen[0])) if chosen else "no data yet"
         fresh.html(
-            f'<div class="qc-meta qc-right">Data from <b class="qc-num">{escape(stamp)}</b></div>'
+            f'<div class="qc-meta qc-right">Data from <b class="qc-fig">{escape(stamp)}</b></div>'
         )
     st.html('<div class="qc-line"></div>')

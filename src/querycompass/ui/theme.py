@@ -41,26 +41,42 @@ CSS = Template(
 [data-testid="stApp"] { font-variant-numeric: tabular-nums; }
 [data-testid="stApp"] h1, [data-testid="stApp"] h2, [data-testid="stApp"] h3 {
   font-weight: 600; letter-spacing: 0; padding: 0; }
-[data-testid="stApp"] h2 { font-size: ${heading}px; line-height: ${s4}px; margin: ${s4}px 0 ${s2}px; }
+[data-testid="stApp"] h2 { font-size: ${heading}px; line-height: ${s4}px; margin: ${s3}px 0 ${s1}px; }
 :focus-visible { outline: 2px solid ${accent}; outline-offset: 2px; }
 
 .qc-num, .qc-code, .qc-node-meta { font-family: "${mono}", monospace; font-variant-numeric: tabular-nums; }
 .qc-muted { color: ${ink2}; }
 
-.qc-brand { font-size: ${heading}px; font-weight: 600; }
+.qc-brand { display: flex; align-items: center; gap: ${s2}px; font-size: ${heading}px;
+  font-weight: 600; white-space: nowrap; }
+.qc-logo { width: 10px; height: 10px; border: 2px solid ${accent}; transform: rotate(45deg);
+  margin: 0 ${s1}px; flex: none; }
+.qc-tag { font-size: ${caption}px; font-weight: 500; color: ${ink2}; border-left: 1px solid ${rule};
+  padding-left: ${s2}px; }
 .qc-meta { font-size: ${table}px; color: ${ink2}; }
 .qc-meta b { color: ${ink}; font-weight: 500; }
 .qc-right { text-align: right; }
-[data-testid="stPageLink-NavLink"] { padding: ${s1}px ${s2}px; border-radius: ${radius}px; min-height: 0; }
-[data-testid="stPageLink-NavLink"] p { font-size: ${body}px; font-weight: 500; }
-.qc-line { border-bottom: 1px solid ${rule}; margin: 0 0 ${s3}px; }
+[data-testid="stPageLink-NavLink"], .qc-nav-current { padding: ${s1}px 0; border-radius: 0; min-height: 0;
+  background: transparent !important; border-bottom: 2px solid transparent; }
+[data-testid="stPageLink-NavLink"] p { font-size: ${body}px; font-weight: 500; color: ${ink2}; }
+[data-testid="stPageLink-NavLink"]:hover p { color: ${ink}; }
+.qc-nav-current { display: inline-block; font-size: ${body}px; font-weight: 600; line-height: ${s4}px;
+  border-bottom-color: ${accent}; white-space: nowrap; }
+.qc-line { border-bottom: 1px solid ${rule}; margin: 0; }
+
+.qc-intro { margin: ${s4}px 0 ${s1}px; }
+.qc-title { font-size: ${title}px; font-weight: 600; line-height: ${s5}px; }
+.qc-lede { font-size: ${body}px; color: ${ink2}; max-width: 760px; margin-top: ${s1}px; }
+.qc-fig { font-variant-numeric: tabular-nums; }
+.qc-card { background: ${surface}; border: 1px solid ${rule}; border-radius: ${radius}px;
+  padding: ${s3}px ${s4}px; }
 
 .qc-strip { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: ${surface};
   border: 1px solid ${rule}; border-radius: ${radius}px; margin: ${s3}px 0; }
 .qc-cell { padding: ${s3}px ${s4}px; border-left: 1px solid ${rule}; min-width: 0; }
 .qc-cell:first-child { border-left: 0; }
 .qc-cell-label { font-size: ${table}px; color: ${ink2}; }
-.qc-cell-value { font-size: ${title}px; font-weight: 500; margin-top: ${s1}px; white-space: nowrap; }
+.qc-cell-value { font-size: ${title}px; font-weight: 600; margin-top: ${s1}px; white-space: nowrap; }
 .qc-cell-sub { font-size: ${caption}px; color: ${ink2}; margin-top: ${s1}px; }
 .qc-cell-wide { grid-column: span 2; }
 .qc-strip.is-compact .qc-cell-value { font-size: ${heading}px; }
@@ -70,6 +86,8 @@ CSS = Template(
 .qc-code { background: ${surface}; border: 1px solid ${rule}; border-radius: ${radius}px;
   padding: ${s3}px; font-size: ${table}px; line-height: ${s3}px; white-space: pre-wrap; margin: 0; }
 .qc-panel-title { font-size: ${heading}px; font-weight: 600; margin: ${s3}px 0 ${s2}px; }
+.qc-card .qc-panel-title { margin-top: 0; }
+.qc-card .qc-code { border: 0; padding: 0; }
 .qc-facts { display: grid; grid-template-columns: max-content 1fr; gap: ${s1}px ${s3}px;
   font-size: ${table}px; margin: 0; }
 .qc-facts dt { color: ${ink2}; }
@@ -100,9 +118,12 @@ CSS = Template(
 
 .qc-gate { background: ${surface}; border: 1px solid ${rule}; border-radius: ${radius}px;
   padding: ${s3}px ${s4}px; margin: ${s3}px 0; }
-.qc-gate-grid { display: grid; grid-template-columns: ${s6}px 1fr; column-gap: ${s5}px; padding-top: ${s4}px; }
+.qc-gate-grid { display: grid; grid-template-columns: max-content 1fr; column-gap: ${s5}px; padding-top: ${s4}px; }
 .qc-gate-labels div { display: flex; align-items: center; font-size: ${table}px; color: ${ink2}; white-space: nowrap; }
 .qc-plot { position: relative; }
+.qc-zone { position: absolute; left: 0; top: -${s3}px; bottom: ${s4}px; background: ${canvas}; }
+.qc-zone span { position: absolute; left: ${s2}px; top: ${s1}px; font-size: ${caption}px; color: ${ink2}; }
+.qc-gate-labels b { font-weight: 600; color: ${ink}; margin-left: ${s2}px; }
 .qc-lane { position: relative; }
 .qc-lane::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid ${rule}; }
 .qc-dot { position: absolute; transform: translate(-50%, -50%); line-height: 0; }
@@ -111,7 +132,7 @@ CSS = Template(
 .qc-axis span { position: absolute; top: ${s1}px; transform: translateX(-50%); font-size: ${caption}px; color: ${ink2}; }
 .qc-threshold { position: absolute; top: -${s3}px; bottom: ${s4}px; border-left: 2px solid ${ink}; }
 .qc-threshold span { position: absolute; top: -${s2}px; right: ${s2}px; transform: translateY(-100%);
-  font-size: ${caption}px; white-space: nowrap; }
+  font-size: ${caption}px; font-weight: 500; white-space: nowrap; }
 .qc-gate-legend { display: flex; gap: ${s3}px; margin-top: ${s2}px; flex-wrap: wrap; }
 
 .qc-empty { background: ${surface}; border: 1px solid ${rule}; border-radius: ${radius}px;
@@ -135,6 +156,7 @@ def css() -> str:
             "warning": WARNING,
             "warning_tint": WARNING_TINT,
             "surface": SURFACE,
+            "canvas": CANVAS,
             "ink": INK,
             "ink2": INK_2,
             "rule": RULE,
@@ -158,7 +180,7 @@ def chart_config() -> dict:
         "axis": {
             "labelColor": INK_2,
             "titleColor": INK_2,
-            "labelFont": FONT_MONO,
+            "labelFont": FONT_SANS,
             "titleFont": FONT_SANS,
             "labelFontSize": TEXT["caption"],
             "titleFontSize": TEXT["table"],

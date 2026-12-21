@@ -61,6 +61,10 @@ def render() -> None:
         )
         return
     workload_id, name = chosen
+    ui.show_intro(
+        "Plan diff",
+        "One recommended index and one query it affects, planned without and with the index.",
+    )
     indexes = data.recommended_indexes(workload_id)
     if indexes.empty:
         ui.show_empty(

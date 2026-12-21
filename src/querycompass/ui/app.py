@@ -27,7 +27,7 @@ PAGES = [
 
 try:
     page = st.navigation(PAGES, position="hidden")
-    components.header(PAGES)
+    components.header(PAGES, current=page)
     page.run()
 except data.DataUnavailable as problem:
     components.show_empty("The dashboard cannot read the database", str(problem))

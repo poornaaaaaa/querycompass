@@ -97,3 +97,23 @@ def test_empty_state_names_the_step_and_escapes_the_title():
         "&lt;b&gt;No data" in html
         and "<code>uv run python scripts/verify.py</code>" in html
     )
+
+
+def test_gate_shades_the_held_back_zone_and_counts_each_lane():
+    html = ui.gate_scale_html(rows(), 0.80, consistent=True)
+    assert 'class="qc-zone" style="width:80.0%"' in html
+    assert 'Passed<b class="qc-fig">2</b>' in html
+    assert 'Held back<b class="qc-fig">1</b>' in html
+    assert 'Regressed<b class="qc-fig">1</b>' in html
+    # no zone without a trustworthy threshold
+    assert "qc-zone" not in ui.gate_scale_html(rows(), 0.80, consistent=False)
+
+
+def test_page_intro_escapes_title_and_text():
+    html = ui.page_intro_html("A <b>", "x & y")
+    assert 'class="qc-title">A &lt;b&gt;' in html and "x &amp; y" in html
+
+
+def test_kpi_values_use_the_interface_face_not_the_code_face():
+    html = ui.kpi_strip_html([("Queries", "300", None)])
+    assert 'class="qc-cell-value qc-fig"' in html

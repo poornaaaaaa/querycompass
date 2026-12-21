@@ -174,3 +174,17 @@ def test_create_index_sql_is_text_only():
 def test_format_sql_pretty_prints_and_falls_back():
     assert logic.format_sql("select a from t where x = 1").startswith("SELECT")
     assert logic.format_sql("  not sql at all (((  ") == "not sql at all ((("
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("tpch_templates_seed42", "TPC-H, seed 42"),
+        ("synthetic_skew_seed7", "Synthetic, seed 7"),
+        ("tpch", "tpch"),  # any other name is shown as stored
+        ("fixture_tpch", "fixture_tpch"),
+        ("tpch_templates_seed42_extra", "tpch_templates_seed42_extra"),
+    ],
+)
+def test_workload_label_is_readable_for_generated_workloads_only(name, label):
+    assert logic.workload_label(name) == label

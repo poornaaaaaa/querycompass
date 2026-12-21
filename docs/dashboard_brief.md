@@ -120,3 +120,16 @@ Known gaps:
 - `qc.snapshot` is empty for both stored workloads, so the Workload page shows its empty state on the real database. The page is tested against fixture rows.
 - The first request to a page URL on a cold server is fine, but widths below about 1200 px are not designed for (the Snapshot taken value is set on one line).
 - Charts and the confidence gate use the same colours for the same meanings, but `st.dataframe` draws on a canvas, so its status text uses glyphs (filled circle, hollow circle, diamond) instead of the CSS marks.
+
+## 11. Revision, 21 Dec 2026
+
+The first build read as a developer tool rather than a product. Changed, within the same tokens and rules (one accent, no shadows or gradients, CSS under 150 lines):
+
+1. **Header.** A small diamond mark and an "Index advisor" tag next to the name. Page links are underline tabs; the current page is a label with an accent underline, not a link to itself. Generated workload names are shown as "TPC-H, seed 42" and "Synthetic, seed 42" (`logic.workload_label`); any other name is shown as stored.
+2. **Page intro.** Every page starts with its title and one sentence saying what it answers.
+3. **Figures in the interface face.** KPI values, axis ticks and fact values use Instrument Sans with tabular digits. The mono face is kept for SQL, the CREATE INDEX statement and plan node details.
+4. **Workload table.** Template first, fingerprint last.
+5. **Panels.** The query SQL, the plan summary and the worst miss sit in matching white panels.
+6. **Confidence gate.** The zone below the threshold is shaded and labelled "held back below the threshold", each lane shows its count, and the threshold label reads "Threshold, verifier default 0.80".
+
+Checked with screenshots of all three pages at 1440 px against canned rows in a throwaway harness (no database), because a timed run was using the database at the time. The README screenshot is still from the first build and needs retaking from `querycompass_sf1` after that run.

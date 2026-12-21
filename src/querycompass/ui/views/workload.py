@@ -48,8 +48,8 @@ def _kpis(workload_id: int, frame: pd.DataFrame) -> None:
 def _detail(row: pd.Series) -> None:
     left, right = st.columns([3, 2], gap="large")
     left.html(
-        f'<div class="qc-panel-title">Query {escape(str(row["fingerprint"]))}</div>'
-        f'<pre class="qc-code">{escape(logic.format_sql(str(row["query_text"])))}</pre>'
+        f'<div class="qc-card"><div class="qc-panel-title">Query {escape(str(row["fingerprint"]))}</div>'
+        f'<pre class="qc-code">{escape(logic.format_sql(str(row["query_text"])))}</pre></div>'
     )
     plan = data.baseline_plan(int(row["query_id"]))
     facts = [
@@ -83,9 +83,10 @@ def _detail(row: pd.Series) -> None:
         if s["actual_ms"] is not None:
             facts.append(("Actual time", ui.fmt_ms(s["actual_ms"])))
     right.html(
-        '<div class="qc-panel-title">Latest plan summary</div>'
+        '<div class="qc-card"><div class="qc-panel-title">Latest plan summary</div>'
         + ui.facts_html(facts)
         + summary
+        + "</div>"
     )
 
 
@@ -93,12 +94,13 @@ def _detail(row: pd.Series) -> None:
 def _table_and_detail(workload_id: int, frame: pd.DataFrame) -> None:
     shown = pd.DataFrame(
         {
-            "Fingerprint": frame["fingerprint"],
+            "Template": frame["template_name"].fillna("none"),
             "SQL": frame["sql_short"],
             "Calls": frame["calls"],
             "Mean ms": frame["mean_ms"],
             "Total ms": frame["total_exec_time_ms"],
             "Share of total time": frame["share"] * 100,
+            "Fingerprint": frame["fingerprint"],
         }
     )
     cc = st.column_config
@@ -110,7 +112,7 @@ def _table_and_detail(workload_id: int, frame: pd.DataFrame) -> None:
         selection_default={"selection": {"rows": [0]}},
         key=f"workload_table_{workload_id}",
         column_config={
-            "Fingerprint": cc.TextColumn(width="small"),
+            "Template": cc.TextColumn(width="medium"),
             "SQL": cc.TextColumn(width="large"),
             "Calls": cc.NumberColumn(format="%d", width="small"),
             "Mean ms": cc.NumberColumn(format="%.1f", width="small"),
@@ -121,6 +123,7 @@ def _table_and_detail(workload_id: int, frame: pd.DataFrame) -> None:
                 max_value=float(shown["Share of total time"].max()),
                 width="medium",
             ),
+            "Fingerprint": cc.TextColumn(width="small"),
         },
     )
     rows = event.selection.rows
@@ -142,6 +145,11 @@ def render() -> None:
         )
         return
     workload_id, name = chosen
+    ui.show_intro(
+        "Workload",
+        "What the database was asked, from pg_stat_statements snapshots: heaviest query first. "
+        "Select a row to read its SQL and plan.",
+    )
     frame = data.workload_queries(workload_id)
     if frame.empty:
         workloads = data.workloads()

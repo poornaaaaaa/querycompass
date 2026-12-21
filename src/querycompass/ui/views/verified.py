@@ -25,6 +25,11 @@ def render() -> None:
         )
         return
     workload_id, name = chosen
+    ui.show_intro(
+        "Predicted vs verified",
+        "What the model predicted for each recommended index, and what the clone measured. "
+        "Only indexes that pass the confidence gate and the clone are shown to the user.",
+    )
     frame = data.recommendations(workload_id)
     if frame.empty:
         ui.show_empty(
@@ -131,7 +136,7 @@ def render() -> None:
             else "underestimated"
         )
         note_column.html(
-            '<div class="qc-panel-title">Worst miss</div>'
+            '<div class="qc-card"><div class="qc-panel-title">Worst miss</div>'
             + ui.facts_html(
                 [
                     ("Index", str(worst["label"])),
@@ -142,7 +147,7 @@ def render() -> None:
                 ]
             )
             + '<div class="qc-muted" style="margin-top:16px">Points on the dashed line were predicted exactly. '
-            "Held-back indexes were never built, so they are not plotted.</div>"
+            "Held-back indexes were never built, so they are not plotted.</div></div>"
         )
 
 
