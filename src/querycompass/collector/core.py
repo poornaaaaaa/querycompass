@@ -9,6 +9,12 @@ EXPLAIN is never run with ANALYZE here, so no collected query is executed. State
 contain $1, $2 ... (which is how pg_stat_statements stores them) are explained with
 GENERIC_PLAN (PostgreSQL 16+). A generic plan does not know the constant values, so its
 estimates can differ from the plan a real run would get. That is a known limitation.
+
+A placeholder that is a whole CASE branch, as in sum(CASE WHEN ... THEN $2 ELSE $3 END), has no
+type the planner can infer: it becomes text and sum(text) does not exist. When planning fails
+like that, the statement is planned once more with those branch placeholders cast to numeric.
+The original constants (TPC-H q12 uses 1 and 0) are numbers, and the plan's shape does not depend
+on the type of a constant in the select list.
 """
 
 from __future__ import annotations
@@ -139,10 +145,20 @@ def cast_typed_params(text: str) -> str:
     )
 
 
-def explain_json(conn: psycopg.Connection, text: str) -> list:
-    """EXPLAIN (FORMAT JSON) without ANALYZE: the statement is planned, never run."""
-    if needs_generic_plan(text):
-        text = cast_typed_params(text)
+# A placeholder that is a whole CASE branch: THEN $2 followed by WHEN, ELSE or END.
+CASE_BRANCH_PARAM_RE = re.compile(
+    r"\b(THEN|ELSE)\s+(\$\d+)(?=\s+(?:WHEN|ELSE|END)\b)", re.IGNORECASE
+)
+
+
+def cast_case_branch_params(text: str) -> str:
+    """Rewrite THEN $2 / ELSE $3 (whole CASE branches) as THEN CAST($2 AS numeric) ..."""
+    return CASE_BRANCH_PARAM_RE.sub(
+        lambda m: f"{m.group(1)} CAST({m.group(2)} AS numeric)", text
+    )
+
+
+def _explain(conn: psycopg.Connection, text: str) -> list:
     options = "GENERIC_PLAN, FORMAT JSON" if needs_generic_plan(text) else "FORMAT JSON"
     query = sql.SQL("EXPLAIN ({}) ").format(sql.SQL(options)) + sql.SQL(
         text.strip().rstrip(";")
@@ -150,6 +166,25 @@ def explain_json(conn: psycopg.Connection, text: str) -> list:
     row = conn.execute(query).fetchone()
     assert row is not None
     return row[0]
+
+
+def explain_json(conn: psycopg.Connection, text: str) -> list:
+    """EXPLAIN (FORMAT JSON) without ANALYZE: the statement is planned, never run.
+
+    If a generic plan fails because a function has no version for an untyped placeholder,
+    it is retried once with CASE-branch placeholders cast to numeric (see the module notes).
+    """
+    if not needs_generic_plan(text):
+        return _explain(conn, text)
+    text = cast_typed_params(text)
+    fallback = cast_case_branch_params(text)
+    if fallback == text:
+        return _explain(conn, text)
+    try:
+        with conn.transaction():  # a savepoint, so the retry can run after a failure
+            return _explain(conn, text)
+    except psycopg.errors.UndefinedFunction:
+        return _explain(conn, fallback)
 
 
 def get_or_create_workload(

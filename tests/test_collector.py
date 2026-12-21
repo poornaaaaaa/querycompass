@@ -7,10 +7,12 @@ skipped when no PostgreSQL server is reachable.
 
 from __future__ import annotations
 
+import contextlib
 import json
 from dataclasses import replace
 from pathlib import Path
 
+import psycopg
 import pytest
 
 from querycompass.collector import core
@@ -73,6 +75,9 @@ class FakeConn:
 
     def fetchone(self):
         return (self.plan,)
+
+    def transaction(self):
+        return contextlib.nullcontext()
 
 
 def test_explain_uses_generic_plan_for_placeholders_and_never_analyze(
@@ -235,3 +240,71 @@ def test_a_normalized_date_literal_can_be_explained(conn):
     plan = core.explain_json(conn, text)
     node_type, _ = core.parse_plan(plan)
     assert node_type == "Aggregate"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "sum(CASE WHEN a = $1 THEN $2 ELSE $3 END)",
+            "sum(CASE WHEN a = $1 THEN CAST($2 AS numeric) ELSE CAST($3 AS numeric) END)",
+        ),
+        (
+            "CASE WHEN a THEN $1 WHEN b THEN $2 END",
+            "CASE WHEN a THEN CAST($1 AS numeric) WHEN b THEN CAST($2 AS numeric) END",
+        ),
+        # not a whole branch: the other operand gives the placeholder its type
+        ("CASE WHEN a THEN $1 + x ELSE 0 END", "CASE WHEN a THEN $1 + x ELSE 0 END"),
+        ("WHERE x = $1", "WHERE x = $1"),
+    ],
+)
+def test_case_branch_placeholders_become_numeric_casts(text, expected):
+    assert core.cast_case_branch_params(text) == expected
+
+
+def test_statement_without_case_branch_placeholders_is_explained_once(q6_plan):
+    fake = FakeConn(q6_plan)
+    core.explain_json(fake, "SELECT count(*) FROM t WHERE x = $1")
+    assert len(fake.executed) == 1
+
+
+Q12_NORMALIZED = """
+    SELECT l_shipmode,
+           sum(CASE WHEN o_orderpriority = $1 OR o_orderpriority = $2 THEN $3 ELSE $4 END),
+           sum(CASE WHEN o_orderpriority <> $5 AND o_orderpriority <> $6 THEN $7 ELSE $8 END)
+    FROM orders, lineitem
+    WHERE o_orderkey = l_orderkey AND l_shipmode IN ($9, $10)
+      AND l_receiptdate >= DATE $11 AND l_receiptdate < DATE $11 + INTERVAL $12
+    GROUP BY l_shipmode ORDER BY l_shipmode
+"""
+
+
+def test_q12_with_untyped_case_placeholders_can_be_explained(conn):
+    """Issue #10: pg_stat_statements turns THEN 1 ELSE 0 into THEN $3 ELSE $4."""
+    conn.execute(
+        "CREATE TABLE public.orders (o_orderkey integer, o_orderpriority text)"
+    )
+    conn.execute(
+        "CREATE TABLE public.lineitem (l_orderkey integer, l_shipmode text, "
+        "l_receiptdate date)"
+    )
+    with pytest.raises(psycopg.errors.UndefinedFunction), conn.transaction():
+        core._explain(conn, core.cast_typed_params(Q12_NORMALIZED))
+    plan = core.explain_json(conn, Q12_NORMALIZED)
+    node_type, _ = core.parse_plan(plan)
+    assert node_type in ("Sort", "GroupAggregate", "HashAggregate", "Aggregate")
+
+
+def test_collect_stores_a_plan_for_q12(conn, workload_id):
+    conn.execute(
+        "CREATE TABLE public.orders (o_orderkey integer, o_orderpriority text)"
+    )
+    conn.execute(
+        "CREATE TABLE public.lineitem (l_orderkey integer, l_shipmode text, "
+        "l_receiptdate date)"
+    )
+    stmt = core.Statement(9012, Q12_NORMALIZED, 1, 1.0, 2, 0, 0)
+    report = core.collect(
+        conn, workload_id, [stmt], lambda text: core.explain_json(conn, text)
+    )
+    assert report.plans_failed == 0 and report.plans_inserted == 1
