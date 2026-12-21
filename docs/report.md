@@ -88,7 +88,7 @@ The full tables are in the README "Results" section (generated from `docs/result
 
 ## 7. Limitations
 
-The README "Limitations" section and `docs/evaluation_protocol.md` section 9: two workloads, one laptop, B-tree only, the headline selector ignores index interactions (the interaction-aware one is secondary and not fixed in advance), timing noise (at SF 1, median 0.9-1.7% per query; 8 of 300 TPC-H queries moved more than 10% with no index), the EXPLAIN-versus-client timing check not done, unstable TPC-H end-to-end timings at SF 1 (a query's no-index time varies by about 2x between sets), only TPC-H changed scale (the synthetic workload kept row multiplier 1.0), 10 TPC-H label pairs timed out at 60 s, and two `pytest` runs overlapped part of the timed SF 1 verifier run.
+The README "Limitations" section and `docs/evaluation_protocol.md` section 9: two workloads, one laptop, B-tree only, the headline selector ignores index interactions (the interaction-aware one is secondary and not fixed in advance), timing noise (at SF 1, median 0.9-1.7% per query; 8 of 300 TPC-H queries moved more than 10% with no index), EXPLAIN timing checked against client timing only on 20 queries without indexes (same order, Spearman 0.997; large TPC-H queries read up to about 20% higher under EXPLAIN; `docs/evaluation_protocol.md`, dated note of 14 Dec 2026), unstable TPC-H end-to-end timings at SF 1 (a query's no-index time varies by about 2x between sets), only TPC-H changed scale (the synthetic workload kept row multiplier 1.0), 10 TPC-H label pairs timed out at 60 s, and two `pytest` runs overlapped part of the timed SF 1 verifier run.
 
 ## 8. Conclusion
 
