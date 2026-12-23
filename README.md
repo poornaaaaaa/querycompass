@@ -324,7 +324,7 @@ A Streamlit app that reads the `qc` schema through a read-only connection; every
 
 ![Predicted vs verified page](docs/screenshots/predicted-vs-verified.png)
 
-The screenshot is from the final-run database (`QC_DBNAME=querycompass_sf1`), TPC-H test workload. To retake it: `uv run python scripts/ui_screenshots.py --source real --dbname querycompass_sf1 --pages verified --height 1640 --out docs/screenshots`, then rename `verified.png` to `predicted-vs-verified.png`.
+The screenshot is from the final-run database (`QC_DBNAME=querycompass_sf1`), TPC-H test workload, taken on 23 Dec 2026. It shows the verifier run of the warm-cache re-run (22 Dec 2026), not the run in the tables above, so its counts differ: 15 recommendations, 3 passed, 11 held back and 1 regressed on the clone, where the tables show 4 shown and none rejected on the clone. The re-run's results are not yet in the tables. To retake it: `uv run python scripts/ui_screenshots.py --source real --dbname querycompass_sf1 --pages verified --height 1640 --out docs/screenshots`, then rename `verified.png` to `predicted-vs-verified.png`.
 
 Statuses are derived from the stored rows (the database keeps only `verified` or `rejected`): Passed is `verified`; Held back is `rejected` without a measured speedup (it never reached the clone); Regressed is `rejected` with one (a query got more than the tolerance slower, even if the index helps overall). The threshold line is the verifier's default; if the stored confidences do not fit a confidence-only gate at that value, the page says "Threshold unverified". Fonts (Instrument Sans, Spline Sans Mono) are self-hosted with their OFL licences in `src/querycompass/ui/static/fonts/`; the design notes are in [`docs/dashboard_brief.md`](docs/dashboard_brief.md).
 
