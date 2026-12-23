@@ -2,11 +2,13 @@
 
     uv run python scripts/ui_screenshots.py --source fixture --out /some/folder
     uv run python scripts/ui_screenshots.py --source real --out docs/screenshots --pages verified
+    uv run python scripts/ui_screenshots.py --source real --workload tpch --pages workload --out /x
 
 --source fixture  builds a throwaway database qc_test_<random> with a few invented rows, runs the app
                   on it and drops it afterwards (the real qc schema is never touched);
 --source real     points the app at the querycompass database. The app only reads (read-only
                   connection), so nothing is changed.
+--workload NAME   picks that workload in the header on every page (default: the first one).
 Also checks that the self-hosted fonts loaded and that Streamlit's own toolbar is hidden; the script
 exits with an error if either check fails.
 """
@@ -29,7 +31,7 @@ from playwright.sync_api import sync_playwright
 from psycopg import sql
 
 from querycompass import migrate
-from querycompass.ui import testdata
+from querycompass.ui import logic, testdata
 
 ROOT = Path(__file__).resolve().parent.parent
 # The default page is served at the root, so its URL is "/" and not "/workload".
@@ -103,6 +105,23 @@ def server(dbname: str):
         proc.wait(timeout=10)
 
 
+def choose_workload(page, name: str) -> None:
+    """Pick a workload in the header: buttons for two workloads, a select box for more."""
+    label = logic.workload_label(name)
+    # the header is drawn after the page shell; wait until its picker is there
+    page.wait_for_selector(
+        '[data-testid="stSelectbox"], [data-testid="stButtonGroup"]', timeout=30000
+    )
+    box = page.get_by_role("combobox", name="Workload")
+    if box.count():
+        box.first.click()
+        page.get_by_role("option", name=label, exact=True).click()
+    else:
+        page.get_by_role("button", name=label, exact=True).first.click()
+    page.evaluate("document.activeElement && document.activeElement.blur()")
+    page.wait_for_timeout(1500)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Screenshot each dashboard page at 1440x900."
@@ -115,6 +134,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--pages", nargs="+", choices=list(PAGES), default=list(PAGES))
+    parser.add_argument(
+        "--workload",
+        help="workload name to pick in the header (default: the first one)",
+    )
     parser.add_argument("--width", type=int, default=1440)
     parser.add_argument("--height", type=int, default=900)
     parser.add_argument(
@@ -135,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
             page.wait_for_selector(
                 '[data-testid="stMainBlockContainer"]', timeout=30000
             )
+            if args.workload:
+                choose_workload(page, args.workload)
             page.wait_for_timeout(3500)  # the table is drawn on a canvas; give it time
             if (
                 key == args.pages[0]
