@@ -81,3 +81,49 @@ def test_replace_block_refuses_a_readme_without_markers():
 
     with pytest.raises(ValueError):
         readme_results.replace_block("no markers here", "x")
+
+
+def test_prewarm_block_equals_what_the_rerun_files_give():
+    block = readme_results.render_prewarm()
+    assert block in README, (
+        "README re-run tables are stale: run uv run python scripts/readme_results.py --write"
+    )
+    assert readme_results.PREWARM == ROOT / "docs" / "results_sf1_prewarm"
+
+
+def test_prewarm_block_reads_the_rerun_not_the_headline_run():
+    """The two runs measured the TPC-H what-if set at 10% differently; each block must show its own."""
+    block = readme_results.render_prewarm()
+    for folder, text in (
+        (readme_results.RESULTS, readme_results.render()),
+        (readme_results.PREWARM, block),
+    ):
+        row = next(
+            r
+            for r in readme_results.read("results.csv", folder)
+            if r["method"] == "hypopg_whatif"
+            and r["budget_pct"] == "10"
+            and r["direction"].startswith("synthetic")
+        )
+        assert (
+            f"| What-if (HypoPG) | 10% | {row['n_indexes']} | {float(row['workload_speedup']):.2f} |"
+            in text
+        )
+    assert "**Ranking quality" not in block  # same labels and models: not repeated
+
+
+def test_prewarm_proposed_equals_held_back_plus_rejected_plus_shown():
+    block = readme_results.render_prewarm()
+    rows = 0
+    for line in block[block.index("**Verifier.**") :].splitlines():
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) == 9 and cells[1].endswith("%"):
+            proposed, held, rejected, shown = map(int, cells[2:6])
+            assert proposed == held + rejected + shown, line
+            rows += 1
+    assert rows == 4
+
+
+def test_readme_screenshots_exist():
+    for name in re.findall(r"\]\((docs/screenshots/[^)]+)\)", README):
+        assert (ROOT / name).is_file(), name
